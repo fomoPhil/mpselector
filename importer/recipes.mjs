@@ -155,6 +155,7 @@ const KNOWN = [
   ['autorun/kaoslayer.so', 'KAOSAMPLE', OLD],
   ['autorun/stemloop-mod.so', 'MPC Stemloop', OLD],
   ['autorun/libmpc_pcmfix.so', 'USB DeClick', OLD],
+  ['autorun/1.4-to-1.3.xor.gz', 'MPC SXL', OLD.replace('1.3.0.12', '1.3.0.12 and 1.4.0.7')],
   ['autorun/sampleboot/', 'SampleBoot', 'It is a boot menu of its own. Use it or MP Selector on a card, not both.'],
   ['autorun/mpc-os', 'MPC 600 S', COPY],
   ['autorun/mpc-doom', 'MP DOOM', COPY_121],
