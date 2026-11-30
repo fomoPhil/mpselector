@@ -87,6 +87,18 @@ test('MPC SXL is named as made for 1.3.0.12 and 1.4.0.7', async () => {
   assert.match(result.reason, /1\.3\.0\.12 and 1\.4\.0\.7\. MP Selector runs on 1\.4\.0\.8/);
 });
 
+test('MPC SXL 0.3.1 and later are named as needing a card of their own', async () => {
+  const zip = await zipOf({
+    'SD-CARD-CONTENTS/autorun.sh': '#!/bin/sh\n',
+    'SD-CARD-CONTENTS/autorun/autorun.json': '{}',
+    'SD-CARD-CONTENTS/autorun/1.4-to-1.3.xor.gz': 'x',
+    'SD-CARD-CONTENTS/autorun/1.4.0.8-to-1.3.xor.gz': 'x',
+  });
+  const result = await plan(zip, 'x', assets);
+  assert.deepEqual([result.status, result.name, result.request], ['blocked', 'MPC SXL', false]);
+  assert.match(result.reason, /cannot open from a menu/);
+});
+
 test('firmware that cannot open is named, with the reason', async () => {
   const qol = await plan(await zipOf({ 'SampQOL-OS-v0.4.2/autorun/mpcqol.so': 'x' }), 'x', assets);
   assert.deepEqual([qol.status, qol.name], ['blocked', 'SampQOL OS']);
