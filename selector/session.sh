@@ -25,8 +25,11 @@ if [ "$#" = 2 ] && [ "$1" = --card-mount-id ]; then
 fi
 # While another firmware's own start script runs, a stand-in keeps Akai's
 # service "active": those scripts wait for Akai to be up, then stop it.
-STAND_IN=/run/mpc-select
-STAND_IN=${STAND_IN%/*}/systemd/system/ac50.service.d
+RUN_ROOT=/run/mpc-select
+BOUND=$RUN_ROOT/bound
+MADE=$RUN_ROOT/made
+RUN_ROOT=${RUN_ROOT%/*}
+STAND_IN=$RUN_ROOT/systemd/system/ac50.service.d
 real_akai() {
     [ -e "$STAND_IN/mpc-select.conf" ] || return 0
     rm -f "$STAND_IN/mpc-select.conf"
@@ -35,10 +38,27 @@ real_akai() {
     systemctl stop ac50.service
 }
 
-if [ "$#" = 1 ] && [ "$1" = --restore-akai ]; then
-    [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
+release_raw() {
+    [ ! -f "$BOUND" ] || while IFS= read -r path; do umount -l "$path"; done < "$BOUND"
+    [ ! -f "$MADE" ] || while IFS= read -r path; do rmdir "$path" 2>/dev/null; done < "$MADE"
+    rm -f "$BOUND" "$MADE"
     real_akai
+}
+
+clear_akai_dropins() {
+    [ -d "$STAND_IN" ] || return 0
+    rm -f "$STAND_IN"/*.conf
+    rmdir "$STAND_IN" 2>/dev/null || true
+    systemctl daemon-reload
+}
+
+if [ "$#" = 1 ] && [ "$1" = --restore-akai ]; then
+    release_raw
+    [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
     # Keep a shutdown queued after the state check from being superseded.
+    systemctl --job-mode=fail start ac50.service && exit 0
+    [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || exit 0
+    systemctl reset-failed ac50.service 2>/dev/null || true
     exec systemctl --job-mode=fail start ac50.service
 fi
 
@@ -85,6 +105,8 @@ save_favorites() (
 
 # launch.sh has already checked the stock app for this exact version.
 AKAI=1.4.0.8
+AKAI_SHA256=473fb7260e597e61cc55d9d30595eb9d9aa1304ff1b88960e633ad19457dc91a
+AKAI_HEAD_SHA256=2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0
 
 made_for() {
     [ -f "$FW/$choice/akai" ] && tr -d '\r' < "$FW/$choice/akai" | grep -qxF "$1"
@@ -142,17 +164,22 @@ raw_script() {
     [ ! -f "$1/autorun.sh" ] || echo autorun.sh
 }
 
-akai_running() {
-    case "$(systemctl show ac50.service -p ActiveState --value 2>/dev/null)" in
+service_running() {
+    case "$(systemctl show "$1" -p ActiveState --value 2>/dev/null)" in
         active|activating) return 0 ;;
     esac
     return 1
 }
 
+akai_running() {
+    service_running ac50.service
+}
+
 stand_in_akai() {
     mkdir -p "$STAND_IN" &&
         printf '%s\n' '[Service]' 'ExecStart=' 'ExecStart=/bin/sleep 2147483647' 'Restart=no' > "$STAND_IN/mpc-select.conf" &&
-        systemctl daemon-reload && systemctl start ac50.service
+        systemctl daemon-reload &&
+        { systemctl start ac50.service || { systemctl reset-failed ac50.service && systemctl start ac50.service; }; }
 }
 
 # Akai's splash service always holds the screen. An app is running while
@@ -161,23 +188,21 @@ holders() {
     fuser /dev/snd/midiC0D0 /dev/dri/card0 2>/dev/null | tr -s ' \n' ' '
 }
 
-BOUND=$RAM/bound
-MADE=$RAM/made
-
 cover() {
     mount --bind "$1" "$2" 2>/dev/null && printf '%s\n' "$2" >> "$BOUND"
 }
 
-release_raw() {
-    [ ! -f "$BOUND" ] || while IFS= read -r path; do umount -l "$path"; done < "$BOUND"
-    [ ! -f "$MADE" ] || while IFS= read -r path; do rmdir "$path" 2>/dev/null; done < "$MADE"
-    rm -f "$BOUND" "$MADE"
-    real_akai
+raw_has() {
+    if grep -qsE "$1" "$raw"/*.sh; then
+        return 0
+    fi
+    [ "$raw" != "$entry" ] && [ -f "$entry/autorun.sh" ] && grep -qsE "$1" "$entry/autorun.sh"
 }
 
 run_raw() {
     entry=${raw%/autorun}
     ready=
+    ac50_mod=
     [ ! -f "$raw/$STANDARD" ] || ready=1
     if [ -n "$ready" ]; then
         # It lists the Akai firmware it was run on, and is trusted on those.
@@ -195,9 +220,15 @@ run_raw() {
             fi
         fi
     # A firmware that loads itself into the Akai app fits one Akai version only.
-    elif [ "$BOOT_MODE" = --developer-mode ] && grep -qs LD_PRELOAD "$raw"/*.sh; then
-        message="Requires Akai firmware 1.3.0.12"
-        return
+    # Allow it on 1.4.0.8 only when its scripts explicitly check for 1.4.0.8.
+    elif [ "$BOOT_MODE" = --developer-mode ] && raw_has 'LD_PRELOAD'; then
+        if ! raw_has "$AKAI_SHA256|$AKAI_HEAD_SHA256"; then
+            message="Requires Akai firmware 1.3.0.12"
+            return
+        fi
+    fi
+    if [ -z "$ready" ] && raw_has 'ac50\.service\.d'; then
+        ac50_mod=1
     fi
     release_raw
     # A download for Akai 1.4 has its own autorun.sh next to its autorun folder.
@@ -218,12 +249,13 @@ run_raw() {
     fi
     # Most firmware takes the folder above autorun for the card, so it runs as
     # if it were alone there. One that reads the mount table would take that
-    # mount for the card, and runs from its own folder. MP DOOM reads the table
-    # only to check the card, and starts from the card's autorun folder alone.
-    # A firmware that follows the standard finds its own folder and stays in it.
-    if [ -n "$ready" ]; then
+    # mount for the card, and runs from its own folder. MP DOOM and SampQOL read
+    # /proc/mounts for other reasons and still expect the card's autorun folder.
+    # Standard firmware, ac50.service.d mods, and nested MPC-Simple/System launchers
+    # run from their own folder.
+    if [ -n "$ready" ] || [ -n "$ac50_mod" ] || [ -f "$entry/MPC-Simple/System/start.sh" ]; then
         :
-    elif [ -e "$raw/sampleboot.inplace" ] || [ -f "$raw/mpc-doom" ] || ! grep -rqs -e proc/mounts -e mountinfo "$raw"; then
+    elif [ -e "$raw/sampleboot.inplace" ] || [ -f "$raw/mpc-doom" ] || [ -f "$raw/qol-run.sh" ] || ! grep -rqs -e proc/mounts -e mountinfo "$raw"; then
         if cover "$raw" "$SD/autorun"; then
             if [ -z "$top" ]; then
                 start=$SD/autorun/${start#"$raw"/}
@@ -235,7 +267,7 @@ run_raw() {
     # Folders its download keeps at the top of the card show up there.
     for dir in "$entry"/*/; do
         name=$(basename "$dir")
-        [ -z "$ready" ] && [ "$dir" != "$raw/" ] && [ -d "$dir" ] || continue
+        [ -z "$ready" ] && [ -z "$ac50_mod" ] && [ "$dir" != "$raw/" ] && [ -d "$dir" ] || continue
         mkdir "$SD/$name" 2>/dev/null
         [ -d "$SD/$name" ] && [ -z "$(ls -A "$SD/$name" 2>/dev/null)" ] || continue
         printf '%s\n' "$SD/$name" >> "$MADE"
@@ -248,8 +280,26 @@ run_raw() {
         size=$(wc -c < "$app" 2>/dev/null | tr -d ' ')
         [ -z "$size" ] || { printf '%s %s\n' "$size" "$app" > "$RAM/stock-size" && cover "$RAM/stock-size" "$raw/dfos-stock-size"; }
     fi
+    # An earlier Melodee adapter run leaves an empty /run/sample-base bind
+    # mountpoint behind, which stops copy-in sample-base apps from replacing
+    # it with their own 0700 symlink.
+    if rmdir "$RUN_ROOT/sample-base" 2>/dev/null; then
+        rm -f "$RUN_ROOT/sample-base.next"
+    fi
     quiet=$(holders)
-    stand_in_akai
+    if [ -n "$ac50_mod" ]; then
+        # Mods that drop into ac50.service.d restart the real Akai service
+        # themselves, so do not put our sleep stand-in over ac50.service.
+        clear_akai_dropins
+        [ "$(systemctl show ac50.service -p ActiveState --value 2>/dev/null)" != failed ] || systemctl reset-failed ac50.service 2>/dev/null || true
+        # MINIMOD's second trap overwrites its cleanup of this staging lock.
+        rmdir "$RUN_ROOT/minimod-sd-started" 2>/dev/null || true
+    else
+        if [ -f "$raw/qol-run.sh" ] && ! service_running qol-run.service; then
+            rm -f "$RUN_ROOT/qol-stock"
+        fi
+        stand_in_akai
+    fi
     # sample-base firmware starts once per boot unless the start was asked for,
     # and DFOS stays shut after its Stock OS button until the MPC restarts.
     # Some start scripts return at once, others stay until their app closes.
@@ -259,6 +309,30 @@ run_raw() {
     idle=0
     waited=0
     while mount_matches; do
+        if [ -n "$ac50_mod" ]; then
+            if ! kill -0 "$pid" 2>/dev/null; then
+                wait "$pid" || true
+                if akai_running; then
+                    release_raw
+                    finish
+                fi
+                clear_akai_dropins
+                message="$label did not start"
+                break
+            elif [ "$waited" -ge 60 ]; then
+                kill "$pid" 2>/dev/null || true
+                if akai_running; then
+                    release_raw
+                    finish
+                fi
+                clear_akai_dropins
+                message="$label did not start"
+                break
+            fi
+            sleep 1
+            waited=$((waited + 1))
+            continue
+        fi
         if [ -e "$STAND_IN/mpc-select.conf" ]; then
             # The firmware has stopped "Akai": from here the service is the real one.
             akai_running || real_akai
@@ -308,6 +382,7 @@ stage_verified() {
 }
 
 rm -f "$VIEW_STATE" && mount_matches || finish
+clear_akai_dropins
 last=$(cat "$LAST" 2>/dev/null)
 while mount_matches; do
     set --

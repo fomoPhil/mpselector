@@ -53,6 +53,17 @@ test('a Melodee that restores stock differently is refused', async () => {
   await assert.rejects(plan(zip, 'x', assets), /shuts down/);
 });
 
+test('a Melodee fork is not taken for Melodee', async () => {
+  const zip = await melodee({
+    'autorun/autorun.json': '{}',
+    'autorun/melodee/VERSION': 'v0.11.0-hdslave.1 409784ef85e7\n',
+  });
+  const result = await plan(zip, 'x', assets);
+  assert.equal(result.status, 'blocked');
+  assert.equal(result.name, '');
+  assert.equal(result.request, true);
+});
+
 test('MPC Simple is found inside its wrapper folder and keeps an existing model', async () => {
   const zip = await zipOf({
     'MPC-Simple-1.0-Beta-99/SD Card/autorun/mpcsimple': 'ELF',
@@ -76,14 +87,72 @@ test('MPC Simple is found inside its wrapper folder and keeps an existing model'
   }
 });
 
+test('MPC Simple Beta 15+ keeps existing models and adds new ones from MPC-Simple/System', async () => {
+  const zip = await zipOf({
+    'MPC-Simple-1.0-Beta-15/SD Card/MPC-Simple/System/mpcsimple': 'ELF15',
+    'MPC-Simple-1.0-Beta-15/SD Card/MPC-Simple/Models/spleeter-4stems.mpcsnn': 'new spleeter',
+    'MPC-Simple-1.0-Beta-15/SD Card/MPC-Simple/Models/htdemucs-4s.bin': 'new htdemucs',
+  });
+  const result = await plan(zip, 'x', assets);
+  assert.equal(result.status, 'ready');
+  assert.equal(result.version, '1.0 Beta 15');
+  assert.deepEqual(result.keep, [
+    'MPC-Simple/Models/htdemucs-4s.bin',
+    'MPC-Simple/Models/spleeter-4stems.mpcsnn',
+  ]);
+  const card = await mkdtemp(join(tmpdir(), 'mp-selector-'));
+  try {
+    const sink = folderSink(card);
+    await sink.write('autorun/x', utf8(''));
+    await sink.write('firmware/x', utf8(''));
+    await sink.write('MPC-Simple/Models/spleeter-4stems.mpcsnn', utf8('on card'));
+    await apply(result, sink);
+    assert.equal(await readFile(join(card, 'firmware/mpc-simple/mpcsimple'), 'utf8'), 'ELF15');
+    assert.equal(await readFile(join(card, 'MPC-Simple/Models/spleeter-4stems.mpcsnn'), 'utf8'), 'on card');
+    assert.equal(await readFile(join(card, 'MPC-Simple/Models/htdemucs-4s.bin'), 'utf8'), 'new htdemucs');
+  } finally {
+    await rm(card, { recursive: true });
+  }
+});
+
 test('firmware that cannot open is named, with the reason', async () => {
-  const qol = await plan(await zipOf({ 'SampQOL-OS-v0.4.2/autorun/mpcqol.so': 'x' }), 'x', assets);
-  assert.deepEqual([qol.status, qol.name], ['blocked', 'SampQOL OS']);
-  assert.match(qol.reason, /1\.3\.0\.12/);
+  const qolOld = await plan(await zipOf({ 'SampQOL-OS-v0.4.2/autorun/mpcqol.so': 'x' }), 'x', assets);
+  assert.deepEqual([qolOld.status, qolOld.name], ['blocked', 'SampQOL OS']);
+  assert.match(qolOld.reason, /1\.3\.0\.12/);
+  const qol14 = await plan(await zipOf({ 'SampQOL-OS-v0.5.1/autorun/mpcqol-1408.so': 'x' }), 'x', assets);
+  assert.deepEqual([qol14.status, qol14.name, qol14.request], ['blocked', 'SampQOL OS', false]);
+  assert.match(qol14.reason, /MP Selector 1\.3\.1/);
+  const mini13 = await plan(await zipOf({
+    'autorun/minimod.so': 'x',
+    'autorun/autorun.sh': 'FW="44507c7a7d3029c411b2e3780ea286ca3e08b7e3ffd7b5047d52f73bf5299d1f"\n',
+  }), 'x', assets);
+  assert.deepEqual([mini13.status, mini13.name], ['blocked', 'MINIMOD']);
+  assert.match(mini13.reason, /1\.3\.0\.12/);
+  const mini14 = await plan(await zipOf({
+    'autorun/minimod.so': 'x',
+    'autorun/autorun.sh': 'FW="2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0"\n',
+  }), 'x', assets);
+  assert.deepEqual([mini14.status, mini14.name, mini14.request], ['blocked', 'MINIMOD', false]);
+  assert.match(mini14.reason, /MP Selector 1\.3\.1/);
+  const arp14 = await plan(await zipOf({
+    'autorun/arpeggigator.so': 'x',
+    'autorun/autorun.sh': '2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0\n',
+  }), 'x', assets);
+  assert.deepEqual([arp14.status, arp14.name, arp14.request], ['blocked', 'ArpeggiGator', false]);
+  assert.match(arp14.reason, /MP Selector 1\.3\.1/);
+  const beat = await plan(await zipOf({ 'autorun/autorun.json': '{}', 'autorun/beattrain': 'ELF' }), 'x', assets);
+  assert.deepEqual([beat.status, beat.name, beat.request], ['blocked', 'Beat-Train', false]);
+  assert.match(beat.reason, /runs as it is/);
+  const sxl00 = await plan(await zipOf({ 'MPC SXL/autorun/1.4-to-1.3.xor.gz': 'x' }), 'x', assets);
+  assert.deepEqual([sxl00.status, sxl00.name, sxl00.request], ['blocked', 'MPC SXL', false]);
+  assert.match(sxl00.reason, /1\.3\.0\.12 and 1\.4\.0\.7/);
+  const sxl031 = await plan(await zipOf({ 'MPC SXL/autorun/1.4.0.8-to-1.3.xor.gz': 'x' }), 'x', assets);
+  assert.deepEqual([sxl031.status, sxl031.name, sxl031.request], ['blocked', 'MPC SXL', false]);
+  assert.match(sxl031.reason, /card of its own/);
   const other = await plan(await zipOf({ 'autorun/autorun.json': '{}' }), 'x', assets);
   assert.match(other.reason, /does not know this firmware/);
   assert.equal(other.request, true);
-  assert.ok(!qol.request);
+  assert.ok(!qolOld.request);
   const junk = await plan(await zipOf({ 'holiday.jpg': 'x' }), 'x', assets);
   assert.match(junk.reason, /does not look like/);
 });

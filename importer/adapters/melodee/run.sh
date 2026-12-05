@@ -17,7 +17,8 @@ rm -f "$ram/self-test.wav"
 # Melodee expects /run/sample-base to refer to its current release. Give it
 # that path only in its service. It creates control.sock in this RAM directory.
 quoted=$(printf '%s\n' "$card" | sed 's/[\\"]/\\&/g')
-exec systemd-run --unit=mpc-select-melodee --collect --wait \
+status=0
+systemd-run --unit=mpc-select-melodee --collect --wait \
     --working-directory="$ram" --setenv="HOME=$ram" \
     --property=Type=exec --property=KillMode=control-group \
     --property=BindsTo=mpc-select.service --property=After=mpc-select.service \
@@ -27,4 +28,6 @@ exec systemd-run --unit=mpc-select-melodee --collect --wait \
     --property="ReadOnlyPaths=\"$quoted/firmware\" \"$quoted/autorun\" \"$quoted/autorun.sh\"" \
     --property="ExecStopPost=/bin/sh $ram/restore-selector.sh" \
     --property="StandardOutput=append:$log" --property="StandardError=append:$log" \
-    "$ram/sample-base" --app melodee
+    "$ram/sample-base" --app melodee || status=$?
+rmdir /run/sample-base 2>/dev/null || true
+exit "$status"

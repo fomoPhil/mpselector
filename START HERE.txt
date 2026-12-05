@@ -1,4 +1,4 @@
-MP SELECTOR 1.3.0
+MP SELECTOR 1.3.1
 For Akai MPC Sample running firmware 1.4.0.8
 
 Pick what runs by its cover. Turn the dial on your MPC and press it.
@@ -36,8 +36,9 @@ Add firmware
    For a cover, add a square picture named cover.png or cover.jpg to the
    same folder.
 
-   Firmware that changes the Akai app itself was made for Akai 1.3 and does
-   not run on 1.4. Its cover says "Requires Akai firmware 1.3.0.12".
+   Mods that change the Akai app itself open on 1.4.0.8 when their download
+   supports 1.4.0.8. Mods made only for Akai 1.3 still do not run on 1.4;
+   their cover says "Requires Akai firmware 1.3.0.12".
 
    The list of firmware tried so far is at philwoolley.com/mpselector
 
