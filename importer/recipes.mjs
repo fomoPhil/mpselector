@@ -3,7 +3,7 @@
 import { decode, sha256, sums, utf8 } from './engine.mjs';
 
 const MELODEE_STOCK_START = 'exec /bin/systemctl start ac50.service\n';
-const SIMPLE_MODEL = 'MPC-Simple/Models/spleeter-4stems.mpcsnn';
+const SIMPLE_MODELS = 'MPC-Simple/Models/';
 
 // Folder inside the ZIP that holds a given card file, or null.
 function rootOf(zip, marker) {
@@ -22,11 +22,18 @@ const READY = [
     id: 'melodee',
     name: 'Melodee',
     home: 'https://github.com/keremimo/melodee-sample/releases',
-    tested: { '3dbe3dd6b50bb8fefde92ff6ad436e78425ab690074b16ef32a47d2142b6e125': '0.8.2' },
+    tested: {
+      '3dbe3dd6b50bb8fefde92ff6ad436e78425ab690074b16ef32a47d2142b6e125': '0.8.2',
+      'f4d5530b95ddc2c5b1536bf49b8f695261fc01f4eb6d0fcd8a485de5cf0e8ecc': '0.12.0',
+    },
     async match(zip) {
       const root = rootOf(zip, 'autorun/melodee/sample-base');
       if (root == null || !zip.has(root + 'autorun/melodee/app')) return null;
-      return decode(await zip.read(root + 'autorun/melodee/app')).trim() === 'melodee' ? root : null;
+      if (decode(await zip.read(root + 'autorun/melodee/app')).trim() !== 'melodee') return null;
+      // Forks such as hdslaveOS keep Melodee's layout and add a suffix to its version.
+      const version = root + 'autorun/melodee/VERSION';
+      if (zip.has(version) && !/^v?\d+(\.\d+)*$/.test(decode(await zip.read(version)).trim().split(/\s+/)[0])) return null;
+      return root;
     },
     async build(zip, root, assets) {
       const from = root + 'autorun/melodee/';
@@ -63,19 +70,32 @@ const READY = [
     id: 'mpc-simple',
     name: 'MPC Simple',
     home: 'https://sourceforge.net/projects/mpcsimple/files/',
-    tested: { 'bd691e9b44e8263c55491aa1713cc4666bc102610a24fdb30be83a61bf2c09e2': '1.0 Beta 10' },
+    tested: {
+      'bd691e9b44e8263c55491aa1713cc4666bc102610a24fdb30be83a61bf2c09e2': '1.0 Beta 10',
+      'b3d7730b2edea1f7cd55f60b96bf2c6bcadb2997fe86f2403725cea340cf6718': '1.0 Beta 15',
+    },
     async match(zip) {
-      return rootOf(zip, 'autorun/mpcsimple');
+      return rootOf(zip, 'MPC-Simple/System/mpcsimple') ?? rootOf(zip, 'autorun/mpcsimple');
     },
     async build(zip, root, assets) {
-      const files = [['firmware/mpc-simple/mpcsimple', await zip.read(root + 'autorun/mpcsimple')]];
+      const bin = zip.has(root + 'MPC-Simple/System/mpcsimple') ? 'MPC-Simple/System/mpcsimple' : 'autorun/mpcsimple';
+      const files = [['firmware/mpc-simple/mpcsimple', await zip.read(root + bin)]];
       entry('mpc-simple', files, assets, ['run.sh', 'app.sh', 'caption', 'name']);
-      if (!zip.has(root + SIMPLE_MODEL)) throw new Error('This MPC Simple ZIP has no stem model.');
-      // The stem model is card data. It lives outside the entry so it is not
-      // copied to memory, next to the user's own projects and plugins.
-      files.push([SIMPLE_MODEL, await zip.read(root + SIMPLE_MODEL)]);
+      const from = root + SIMPLE_MODELS;
+      const keep = [];
+      for (const member of zip.names().sort()) {
+        if (!member.startsWith(from) || member.endsWith('/')) continue;
+        const rel = member.slice(from.length);
+        if (rel.startsWith('._') || rel.includes('/._')) continue;
+        const dest = SIMPLE_MODELS + rel;
+        // Stem models are card data. They live outside the entry so they are not
+        // copied to memory, next to the user's own projects and plugins.
+        files.push([dest, await zip.read(member)]);
+        keep.push(dest);
+      }
+      if (!keep.length) throw new Error('This MPC Simple ZIP has no stem model.');
       const version = (root.match(/MPC-Simple-([^/]+)\//) || [])[1] || '';
-      return { files, version: version.replace(/-/g, ' '), keep: [SIMPLE_MODEL] };
+      return { files, version: version.replace(/-/g, ' '), keep };
     },
   },
 ];
@@ -207,18 +227,31 @@ const OLD = 'It is made for Akai firmware 1.3.0.12. MP Selector runs on 1.4.0.8,
 const LATER = 'It has not been set up for MP Selector yet.';
 const COPY = 'It runs as it is on MP Selector 1.2 or later. Unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.';
 const COPY_121 = COPY.replace('1.2 or later', '1.2.1 or later');
+const COPY_131 = COPY.replace('1.2 or later', '1.3.1 or later');
+const AKAI_1408_RE = /2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0|473fb7260e597e61cc55d9d30595eb9d9aa1304ff1b88960e633ad19457dc91a/;
+
+async function supports1408(zip, root) {
+  for (const script of ['autorun/autorun.sh', 'autorun.sh']) {
+    if (zip.has(root + script) && AKAI_1408_RE.test(decode(await zip.read(root + script)))) return true;
+  }
+  return false;
+}
 
 // Firmware this tool can name but not add. [marker file, name, reason].
 const KNOWN = [
+  ['autorun/mpcqol-1408.so', 'SampQOL OS', COPY_131],
   ['autorun/mpcqol.so', 'SampQOL OS', OLD],
   ['WaveGrid/CURRENT', 'GRIDZILLA', OLD],
   ['autorun/mod-launcher.sh', 'Am MOD', OLD],
   ['autorun/rhythmer/sample-base', 'RHYTHMER OS', COPY],
   ['autorun/app.delta.gz', 'MaiaOS', OLD],
-  ['autorun/minimod.so', 'MINIMOD', OLD],
+  ['autorun/arpeggigator.so', 'ArpeggiGator', async (zip, root) => (await supports1408(zip, root)) ? COPY_131 : OLD],
+  ['autorun/minimod.so', 'MINIMOD', async (zip, root) => (await supports1408(zip, root)) ? COPY_131 : OLD],
   ['autorun/kaoslayer.so', 'KAOSAMPLE', OLD],
   ['autorun/stemloop-mod.so', 'MPC Stemloop', OLD],
   ['autorun/libmpc_pcmfix.so', 'USB DeClick', OLD],
+  ['autorun/1.4.0.8-to-1.3.xor.gz', 'MPC SXL', 'It only starts from the autorun folder at the top of a card, so it cannot open from a menu yet. Use it on a card of its own.'],
+  ['autorun/1.4-to-1.3.xor.gz', 'MPC SXL', OLD.replace('1.3.0.12', '1.3.0.12 and 1.4.0.7')],
   ['autorun/sampleboot/', 'SampleBoot', 'It is a boot menu of its own. Use it or MP Selector on a card, not both.'],
   ['autorun/mpc-os', 'MPC 600 S', COPY],
   ['autorun/mpc-doom', 'MP DOOM', COPY_121],
@@ -228,16 +261,18 @@ const KNOWN = [
   ['autorun/epicycle/', 'EPICYCLE', COPY],
   ['Console/install.sh', 'Console', 'It installs itself onto the MPC, so it cannot run from a menu.'],
   ['FMSTEP/bin/', 'FM-STEP', LATER],
-  ['BeatTrain/', 'Beat-Train', COPY],
+  ['autorun/beattrain', 'Beat-Train', COPY],
 ];
 
-function known(zip) {
+async function known(zip) {
   const names = zip.names();
   for (const [marker, name, reason] of KNOWN) {
-    const hit = marker.endsWith('/')
-      ? names.some((n) => n.startsWith(marker) || n.includes('/' + marker))
-      : rootOf(zip, marker) != null;
-    if (hit) return { name, reason };
+    const root = marker.endsWith('/')
+      ? (names.some((n) => n.startsWith(marker) || n.includes('/' + marker)) ? '' : null)
+      : rootOf(zip, marker);
+    if (root != null) {
+      return { name, reason: typeof reason === 'function' ? await reason(zip, root) : reason };
+    }
   }
   return null;
 }
@@ -264,7 +299,7 @@ export async function plan(zip, archiveSha, assets) {
   }
   const own = await shipped(zip);
   if (own) return own;
-  const found = known(zip);
+  const found = await known(zip);
   if (found) return { status: 'blocked', name: found.name, reason: found.reason, request: found.reason === LATER };
   const card = rootOf(zip, 'autorun/autorun.json');
   return {

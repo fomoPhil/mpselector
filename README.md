@@ -10,7 +10,7 @@ The whole thing on one page: [quick guide](docs/guide.png).
 
 ## Download
 
-**[Download MP-Selector-1.3.0.zip](https://github.com/fomoPhil/mpselector/releases/latest/download/MP-Selector-1.3.0.zip)**
+**[Download MP-Selector-1.3.1.zip](https://github.com/fomoPhil/mpselector/releases/latest/download/MP-Selector-1.3.1.zip)**
 
 Tested on MPC Sample firmware **1.4.0.8**. The checksum is on the [release page](https://github.com/fomoPhil/mpselector/releases/latest).
 
@@ -73,21 +73,27 @@ For a cover, add a square picture named `cover.png` or `cover.jpg` to the same f
 
 ### Opened on Akai 1.4.0.8
 
-Each of these was copied in unchanged and opened from Cover Flow on an MPC Sample running Akai 1.4.0.8.
+Each of these was opened from Cover Flow on an MPC Sample running Akai 1.4.0.8. All copy in unchanged (MPC Calculator ships its own `firmware/mpc-calculator/` folder and also works via the Add Firmware page).
 
 MP DOOM and DFOS need MP Selector 1.2.1. DFOS's own site says it is for Akai 1.3.0.12 and it checks for that. MP Selector 1.2.1 lets it start on 1.4.0.8, where it was tested on one MPC Sample. Its author does not support it there.
+
+SampQOL OS, ArpeggiGator and MINIMOD (their Akai 1.4.0.8 downloads) need MP Selector **1.3.1**. When opening ArpeggiGator or MINIMOD, if Akai asks to run the card script again, press the right button, **No**, to stay in the mod.
 
 | Firmware | Version |
 | --- | --- |
 | [MP DOOM](https://philwoolley.com/mpdoom) | 1.0.4 |
 | [DFOS](https://getdfos.com) | 0.1.105 Beta |
-| [Melodee](https://github.com/keremimo/melodee-sample/releases) | 0.8.3 |
-| [MPC Simple](https://mpcsimple.com) | 1.0 Beta 11 |
+| [Melodee](https://github.com/keremimo/melodee-sample/releases) | 0.12.0 |
+| [MPC Simple](https://mpcsimple.com) | 1.0 Beta 15 |
+| [SampQOL OS](https://github.com/snarebes/SampQOL-OS) | 0.5.1 |
+| [ArpeggiGator](https://github.com/OSCILLUNE/ArpeggiGator) | 0.1.2.1 |
+| [MINIMOD](https://github.com/ioma8/mpc-minimod) | 0.12.0 |
+| [MPC Calculator](https://github.com/2wenty2wo/MPC-Calculator) | 0.1.1-beta |
 | [Rhythmer OS](https://jazzyrhythmer.github.io/mpc-sample) | 0.3.0 |
-| [hdslaveOS](https://github.com/hdslave/hdslaveOS) | 0.8.2-hdslave.3 |
-| [EPICYCLE](https://github.com/tubedigga/EPICYCLE) | 0.3.6 |
-| [MPC 600 S](https://github.com/LA-2500/MPC-600-S) | 2.0H |
-| [MPCTRACKER](https://github.com/jeffwebb-to/mpc-sample-tracker) | 0.1.0 |
+| [hdslaveOS](https://github.com/hdslave/hdslaveOS) | 0.11.0-hdslave.1 |
+| [EPICYCLE](https://github.com/tubedigga/EPICYCLE) | 0.3.16-pos-clean |
+| [MPC 600 S](https://github.com/LA-2500/MPC-600-S) | 2.1 |
+| [MPCTRACKER](https://github.com/jeffwebb-to/mpc-sample-tracker) | 0.1.1 |
 | [MPC Furnace](https://github.com/garrettjwilke/mpc-furnace) | 1.0.0 |
 | [Beat-Train](https://github.com/drose030/beat-train-mpc-sample) | 1.6 |
 | [MPC Cave Story](https://github.com/garrettjwilke/mpc-cavestory) | 1.0.0 |
@@ -97,7 +103,7 @@ MP DOOM and DFOS need MP Selector 1.2.1. DFOS's own site says it is for Akai 1.3
 ### Not on Akai 1.4 yet
 
 - Tape Workshop and the sample-base demos check the Akai version themselves and stop on 1.4.0.8. They need an update from their makers.
-- SampQOL OS, Am MOD, MaiaOS, KAOSAMPLE, MINIMOD, ArpeggiGator and similar mods change the Akai 1.3 app itself. On 1.4 their cover says "Requires Akai firmware 1.3.0.12" and nothing runs.
+- Am MOD, GRIDZILLA, MaiaOS, KAOSAMPLE and older 1.3-only versions of Akai-app mods change the Akai 1.3 app itself. On 1.4 their cover says "Requires Akai firmware 1.3.0.12" and nothing runs.
 
 ### If one does not open
 
@@ -155,7 +161,7 @@ Version 1.0.1 opens only the four named folders.
 | --- | --- | --- |
 | [MPC Simple](https://sourceforge.net/projects/mpcsimple/) | Mike Feedback | Load your samples and make a beat. |
 | [Melodee](https://github.com/keremimo/melodee-sample) | Kerem | Make a song with up to 16 tracks. |
-| [SampQOL OS](https://github.com/snarebes/SampQOL-OS) | snarebes | Adds up to 16 drum tracks, a step sequencer, a mixer with effects, 128-slice chop and stem export to the stock sampler. Free, in beta, made for firmware 1.3.0.12. |
+| [SampQOL OS](https://github.com/snarebes/SampQOL-OS) | snarebes | Adds up to 16 drum tracks, a step sequencer, a mixer with effects, 128-slice chop and stem export to the stock sampler. Free, in beta, runs on firmware 1.3.0.12 and 1.4.0.8 (needs MP Selector 1.3.1 on 1.4.0.8). |
 
 These projects belong to their creators. MP Selector does not include them, install them or speak for them.
 

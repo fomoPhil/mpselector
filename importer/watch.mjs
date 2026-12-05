@@ -54,6 +54,7 @@ try {
       if (result.status === 'ready' && result.tested) line = 'tested version, nothing to do';
       else if (result.status === 'ready') line = `NEW, imports but is not tested on an MPC. sha256 ${sha}`;
       else if (source.expect === 'ready') line = `BROKEN, the importer no longer accepts it: ${result.reason}`;
+      else if (/runs as it is/.test(result.reason)) line = 'runs as it is on MP Selector, nothing to do';
       else line = /1\.4/.test(release.notes) ? 'CHECK, release notes mention 1.4' : 'still blocked, as expected';
       look ||= /^(NEW|BROKEN|CHECK)/.test(line);
       console.log(`${source.name} ${release.version}: ${line}`);
