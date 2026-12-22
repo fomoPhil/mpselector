@@ -61,7 +61,7 @@ test('a Melodee fork is not taken for Melodee', async () => {
   const result = await plan(zip, 'x', assets);
   assert.equal(result.status, 'blocked');
   assert.equal(result.name, '');
-  assert.equal(result.request, true);
+  assert.equal(result.askMaker, true);
 });
 
 test('MPC Simple is found inside its wrapper folder and keeps an existing model', async () => {
@@ -120,7 +120,7 @@ test('firmware that cannot open is named, with the reason', async () => {
   assert.deepEqual([qolOld.status, qolOld.name], ['blocked', 'SampQOL OS']);
   assert.match(qolOld.reason, /1\.3\.0\.12/);
   const qol14 = await plan(await zipOf({ 'SampQOL-OS-v0.5.1/autorun/mpcqol-1408.so': 'x' }), 'x', assets);
-  assert.deepEqual([qol14.status, qol14.name, qol14.request], ['blocked', 'SampQOL OS', false]);
+  assert.deepEqual([qol14.status, qol14.name, qol14.askMaker], ['blocked', 'SampQOL OS', false]);
   assert.match(qol14.reason, /MP Selector 1\.3\.1/);
   const mini13 = await plan(await zipOf({
     'autorun/minimod.so': 'x',
@@ -132,27 +132,27 @@ test('firmware that cannot open is named, with the reason', async () => {
     'autorun/minimod.so': 'x',
     'autorun/autorun.sh': 'FW="2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0"\n',
   }), 'x', assets);
-  assert.deepEqual([mini14.status, mini14.name, mini14.request], ['blocked', 'MINIMOD', false]);
+  assert.deepEqual([mini14.status, mini14.name, mini14.askMaker], ['blocked', 'MINIMOD', false]);
   assert.match(mini14.reason, /MP Selector 1\.3\.1/);
   const arp14 = await plan(await zipOf({
     'autorun/arpeggigator.so': 'x',
     'autorun/autorun.sh': '2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0\n',
   }), 'x', assets);
-  assert.deepEqual([arp14.status, arp14.name, arp14.request], ['blocked', 'ArpeggiGator', false]);
+  assert.deepEqual([arp14.status, arp14.name, arp14.askMaker], ['blocked', 'ArpeggiGator', false]);
   assert.match(arp14.reason, /MP Selector 1\.3\.1/);
   const beat = await plan(await zipOf({ 'autorun/autorun.json': '{}', 'autorun/beattrain': 'ELF' }), 'x', assets);
-  assert.deepEqual([beat.status, beat.name, beat.request], ['blocked', 'Beat-Train', false]);
+  assert.deepEqual([beat.status, beat.name, beat.askMaker], ['blocked', 'Beat-Train', false]);
   assert.match(beat.reason, /runs as it is/);
   const sxl00 = await plan(await zipOf({ 'MPC SXL/autorun/1.4-to-1.3.xor.gz': 'x' }), 'x', assets);
-  assert.deepEqual([sxl00.status, sxl00.name, sxl00.request], ['blocked', 'MPC SXL', false]);
+  assert.deepEqual([sxl00.status, sxl00.name, sxl00.askMaker], ['blocked', 'MPC SXL', false]);
   assert.match(sxl00.reason, /1\.3\.0\.12 and 1\.4\.0\.7/);
   const sxl031 = await plan(await zipOf({ 'MPC SXL/autorun/1.4.0.8-to-1.3.xor.gz': 'x' }), 'x', assets);
-  assert.deepEqual([sxl031.status, sxl031.name, sxl031.request], ['blocked', 'MPC SXL', false]);
+  assert.deepEqual([sxl031.status, sxl031.name, sxl031.askMaker], ['blocked', 'MPC SXL', false]);
   assert.match(sxl031.reason, /card of its own/);
   const other = await plan(await zipOf({ 'autorun/autorun.json': '{}' }), 'x', assets);
   assert.match(other.reason, /does not know this firmware/);
-  assert.equal(other.request, true);
-  assert.ok(!qolOld.request);
+  assert.equal(other.askMaker, true);
+  assert.ok(!qolOld.askMaker);
   const junk = await plan(await zipOf({ 'holiday.jpg': 'x' }), 'x', assets);
   assert.match(junk.reason, /does not look like/);
 });

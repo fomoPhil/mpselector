@@ -97,44 +97,19 @@ async function load(file) {
   try {
     const hash = await sha256Blob(file);
     const zip = await Zip.open(file);
-    const names = zip.names();
     const result = await plan(zip, hash, assets);
     screen(result.status === 'ready' ? result.id : '');
     if (result.status === 'ready') return ready(result);
     const parts = [...(result.name ? [el('h2', result.name)] : []), el('p', result.reason, 'bad'),
       ...(result.problems || []).map((problem) => el('p', problem))];
-    if (result.request) {
-      const link = 'https://github.com/fomoPhil/mpselector/issues/new?' + new URLSearchParams({
-        title: `Firmware request: ${result.name || file.name}`,
-        body: `File: ${file.name}\nSHA-256: ${hash}\n\nWhere I downloaded it:\n`,
-      });
-      const ask = el('button', 'Request this firmware', 'go');
-      const row = el('div', '', 'row');
-      const note = el('p', '');
-      // One press tells Phil. Only the file name, its fingerprint and the names
-      // of the files inside are sent, never the firmware. If the site cannot
-      // take the request, a filled-in GitHub issue opens.
-      ask.onclick = async () => {
-        ask.disabled = true;
-        try {
-          if (location.protocol === 'file:') throw new Error('offline copy');
-          const reply = await fetch('/api/firmware-request/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sha256: hash, fileName: file.name, name: result.name, files: names.slice(0, 80) }),
-          });
-          if (reply.status === 429) { note.textContent = 'Lots of requests today. Please try again tomorrow.'; return; }
-          if (!reply.ok) throw new Error('not sent');
-          ask.textContent = 'Request sent';
-          note.textContent = 'Phil has it. Check back on this page in a few days.';
-        } catch {
-          ask.disabled = false;
-          window.open(link, '_blank', 'noopener');
-          note.textContent = 'A GitHub page opened with the request filled in. Press Submit there.';
-        }
-      };
-      row.append(ask);
-      parts.push(row, note);
+    // The firmware's own developer can add support, so the page points to the
+    // standard. An unknown firmware may open as it is, so it says "if".
+    if (result.askMaker) {
+      const line = el('p', result.name ? 'Its developer' : 'If it does not open, its developer');
+      const link = el('a', 'MP Selector Standard');
+      link.href = 'https://philwoolley.com/mpselector/standard/';
+      line.append(' can add support by following the ', link, '.');
+      parts.push(line);
     }
     show(...parts);
   } catch (error) {
