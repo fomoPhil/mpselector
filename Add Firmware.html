@@ -35,6 +35,7 @@ h1{font-size:clamp(64px,7.4vw,112px);line-height:.88;letter-spacing:-.05em;font-
 #out p{margin-top:8px;font-size:16px;line-height:1.5;color:var(--muted);text-wrap:pretty;max-width:34em}
 #out ol{margin:12px 0 0;padding-left:1.3em;font-size:16px;line-height:1.5;color:var(--ink);max-width:34em}#out ol:empty{display:none}#out li+li{margin-top:.5em}
 #out p.warn{color:#7a5200}#out p.bad{color:#a8321a}
+#out p a{font-weight:650;text-decoration:underline;text-underline-offset:3px;color:#1c419c}
 #out>*{animation:rise .3s cubic-bezier(.2,.7,.2,1) both}
 .row{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
 #out button{font-size:14px;font-weight:650;padding:13px 18px;border-radius:5px;border:1px solid var(--line);background:transparent;transition:transform .16s,background .16s}
@@ -572,7 +573,7 @@ async function standard(zip) {
 }
 
 const OLD = 'It is made for Akai firmware 1.3.0.12. MP Selector runs on 1.4.0.8, so it cannot open here yet.';
-const LATER = 'It has not been set up for MP Selector yet.';
+const LATER = 'MP Selector cannot open this one yet.';
 const COPY = 'It runs as it is on MP Selector 1.2 or later. Unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.';
 const COPY_121 = COPY.replace('1.2 or later', '1.2.1 or later');
 const COPY_131 = COPY.replace('1.2 or later', '1.3.1 or later');
@@ -627,7 +628,7 @@ async function known(zip) {
 
 // Decide what to do with a release ZIP.
 //   { status: 'ready', id, name, version, tested, files, keep, warn }
-//   { status: 'blocked', name, reason, problems, request }  request: worth asking Phil for
+//   { status: 'blocked', name, reason, problems, askMaker }  askMaker: its developer can add it with the standard
 async function plan(zip, archiveSha, assets) {
   const ready = await standard(zip);
   if (ready) return ready;
@@ -648,10 +649,10 @@ async function plan(zip, archiveSha, assets) {
   const own = await shipped(zip);
   if (own) return own;
   const found = await known(zip);
-  if (found) return { status: 'blocked', name: found.name, reason: found.reason, request: found.reason === LATER };
+  if (found) return { status: 'blocked', name: found.name, reason: found.reason, askMaker: found.reason === LATER };
   const card = rootOf(zip, 'autorun/autorun.json');
   return {
-    status: 'blocked', name: '', request: card != null,
+    status: 'blocked', name: '', askMaker: card != null,
     reason: card == null
       ? 'This ZIP does not look like MPC Sample firmware. Use the ZIP you downloaded from the firmware\'s own page.'
       : 'This page does not know this firmware. Many run as they are on MP Selector 1.2 or later: unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.',
@@ -796,44 +797,19 @@ async function load(file) {
   try {
     const hash = await sha256Blob(file);
     const zip = await Zip.open(file);
-    const names = zip.names();
     const result = await plan(zip, hash, assets);
     screen(result.status === 'ready' ? result.id : '');
     if (result.status === 'ready') return ready(result);
     const parts = [...(result.name ? [el('h2', result.name)] : []), el('p', result.reason, 'bad'),
       ...(result.problems || []).map((problem) => el('p', problem))];
-    if (result.request) {
-      const link = 'https://github.com/fomoPhil/mpselector/issues/new?' + new URLSearchParams({
-        title: `Firmware request: ${result.name || file.name}`,
-        body: `File: ${file.name}\nSHA-256: ${hash}\n\nWhere I downloaded it:\n`,
-      });
-      const ask = el('button', 'Request this firmware', 'go');
-      const row = el('div', '', 'row');
-      const note = el('p', '');
-      // One press tells Phil. Only the file name, its fingerprint and the names
-      // of the files inside are sent, never the firmware. If the site cannot
-      // take the request, a filled-in GitHub issue opens.
-      ask.onclick = async () => {
-        ask.disabled = true;
-        try {
-          if (location.protocol === 'file:') throw new Error('offline copy');
-          const reply = await fetch('/api/firmware-request/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sha256: hash, fileName: file.name, name: result.name, files: names.slice(0, 80) }),
-          });
-          if (reply.status === 429) { note.textContent = 'Lots of requests today. Please try again tomorrow.'; return; }
-          if (!reply.ok) throw new Error('not sent');
-          ask.textContent = 'Request sent';
-          note.textContent = 'Phil has it. Check back on this page in a few days.';
-        } catch {
-          ask.disabled = false;
-          window.open(link, '_blank', 'noopener');
-          note.textContent = 'A GitHub page opened with the request filled in. Press Submit there.';
-        }
-      };
-      row.append(ask);
-      parts.push(row, note);
+    // The firmware's own developer can add support, so the page points to the
+    // standard. An unknown firmware may open as it is, so it says "if".
+    if (result.askMaker) {
+      const line = el('p', result.name ? 'Its developer' : 'If it does not open, its developer');
+      const link = el('a', 'MP Selector Standard');
+      link.href = 'https://philwoolley.com/mpselector/standard/';
+      line.append(' can add support by following the ', link, '.');
+      parts.push(line);
     }
     show(...parts);
   } catch (error) {

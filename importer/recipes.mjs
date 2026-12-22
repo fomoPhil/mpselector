@@ -224,7 +224,7 @@ async function standard(zip) {
 }
 
 const OLD = 'It is made for Akai firmware 1.3.0.12. MP Selector runs on 1.4.0.8, so it cannot open here yet.';
-const LATER = 'It has not been set up for MP Selector yet.';
+const LATER = 'MP Selector cannot open this one yet.';
 const COPY = 'It runs as it is on MP Selector 1.2 or later. Unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.';
 const COPY_121 = COPY.replace('1.2 or later', '1.2.1 or later');
 const COPY_131 = COPY.replace('1.2 or later', '1.3.1 or later');
@@ -279,7 +279,7 @@ async function known(zip) {
 
 // Decide what to do with a release ZIP.
 //   { status: 'ready', id, name, version, tested, files, keep, warn }
-//   { status: 'blocked', name, reason, problems, request }  request: worth asking Phil for
+//   { status: 'blocked', name, reason, problems, askMaker }  askMaker: its developer can add it with the standard
 export async function plan(zip, archiveSha, assets) {
   const ready = await standard(zip);
   if (ready) return ready;
@@ -300,10 +300,10 @@ export async function plan(zip, archiveSha, assets) {
   const own = await shipped(zip);
   if (own) return own;
   const found = await known(zip);
-  if (found) return { status: 'blocked', name: found.name, reason: found.reason, request: found.reason === LATER };
+  if (found) return { status: 'blocked', name: found.name, reason: found.reason, askMaker: found.reason === LATER };
   const card = rootOf(zip, 'autorun/autorun.json');
   return {
-    status: 'blocked', name: '', request: card != null,
+    status: 'blocked', name: '', askMaker: card != null,
     reason: card == null
       ? 'This ZIP does not look like MPC Sample firmware. Use the ZIP you downloaded from the firmware\'s own page.'
       : 'This page does not know this firmware. Many run as they are on MP Selector 1.2 or later: unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.',
