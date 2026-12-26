@@ -84,7 +84,7 @@ For a cover, add a square picture named `cover.png` or `cover.jpg` to the firmwa
 
 ### Tested firmware
 
-Each one opened on an MPC Sample with Akai 1.4.0.8, from the ZIP its maker ships.
+Each one opened on an MPC Sample with Akai 1.4.0.8, from its maker’s own download.
 
 | Firmware | Version | What it is |
 | --- | --- | --- |
@@ -97,7 +97,6 @@ Each one opened on an MPC Sample with Akai 1.4.0.8, from the ZIP its maker ships
 | [DSB](https://hsdsb.app/) | 1.1 Beta | A workstation for chopping loops and arranging. |
 | [Rhythmer OS](https://jazzyrhythmer.github.io/mpc-sample) | 0.5.0 | A groovebox with synths, 36 drum kits and break chopping. |
 | [hdslaveOS](https://github.com/hdslave/hdslaveOS) | 1.1.0 | Melodee with hdslave’s own synths and drum machines. |
-| [Tape Workshop](https://github.com/bsauce42/tape-workshop-mpc-sample) | v211 | Melodee with live plugin screens and a tutorial mode. |
 | [SamplOS](https://github.com/AldanisVigo/SamplOS-Releases) | 0.1.0 beta 157 | A sampler, sequencer and mixer that also loads MP3s. |
 | [0DDFORM](https://0ddform.com/mpc) | 1.0 beta | Adds a drum grid and piano roll to the Akai sampler. |
 | [MINIMOD](https://github.com/ioma8/mpc-minimod) | 0.12.0 | Adds a bass synth and live looper to the Akai sampler. |
@@ -128,9 +127,11 @@ These cannot open from a menu. Put them on their own card.
 - **Am MOD** on Akai 1.4 needs its own installer.
 - **GRIDZILLA 1.4** and **Console** install themselves onto the MPC.
 
-### Not on Akai 1.4 yet
+### Not on Akai 1.4.0.8 yet
 
 MaiaOS, JIANT FM, KAOSAMPLE and FM-STEP are made for Akai 1.3.0.12. If you add one that changes the Akai app, its cover says "Requires Akai firmware 1.3.0.12" and nothing runs.
+
+Tape Workshop v211 only starts on Akai 1.3.0.12 and 1.4.0.7, so it does not open on 1.4.0.8.
 
 ### If one does not open
 
