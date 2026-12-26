@@ -100,7 +100,7 @@ async function load(file) {
     const result = await plan(zip, hash, assets);
     screen(result.status === 'ready' ? result.id : '');
     if (result.status === 'ready') return ready(result);
-    const parts = [...(result.name ? [el('h2', result.name)] : []), el('p', result.reason, 'bad'),
+    const parts = [...(result.name ? [el('h2', result.name)] : []), el('p', result.reason, result.drop ? '' : 'bad'),
       ...(result.problems || []).map((problem) => el('p', problem))];
     // The firmware's own developer can add support, so the page points to the
     // standard. An unknown firmware may open as it is, so it says "if".

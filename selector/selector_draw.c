@@ -204,6 +204,16 @@ static void draw_shutdown(uint32_t *pixels)
     text_at_size(pixels, 29, 110, 262, "Do you want to shut down?", text, false, 20);
 }
 
+void selector_draw_adding(uint32_t *pixels, const char *name, unsigned done)
+{
+    box(pixels, 0, 0, SELECTOR_W, SELECTOR_H, BACKGROUND);
+    label(pixels, 12, 78, SELECTOR_W - 24, "Adding", MUTED, true);
+    text_at_size(pixels, 12, 96, SELECTOR_W - 24, name, INK, true, 20);
+    box(pixels, 40, 130, 240, 6, DIVIDER);
+    box(pixels, 40, 130, (int)(240 * (done < 256 ? done : 256) / 256), 6, ACCENT);
+    label(pixels, 12, 150, SELECTOR_W - 24, "Keep the card in", MUTED, true);
+}
+
 void selector_draw(uint32_t *pixels, const struct selector *menu, float position, const char *message)
 {
     if (menu->shutdown_prompt) {

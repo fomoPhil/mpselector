@@ -121,7 +121,7 @@ test('firmware that cannot open is named, with the reason', async () => {
   assert.match(qolOld.reason, /1\.3\.0\.12/);
   const qol14 = await plan(await zipOf({ 'SampQOL-OS-v0.5.1/autorun/mpcqol-1408.so': 'x' }), 'x', assets);
   assert.deepEqual([qol14.status, qol14.name, qol14.askMaker], ['blocked', 'SampQOL OS', false]);
-  assert.match(qol14.reason, /MP Selector 1\.3\.1/);
+  assert.match(qol14.reason, /Copy the ZIP into the firmware folder/);
   const mini13 = await plan(await zipOf({
     'autorun/minimod.so': 'x',
     'autorun/autorun.sh': 'FW="44507c7a7d3029c411b2e3780ea286ca3e08b7e3ffd7b5047d52f73bf5299d1f"\n',
@@ -133,13 +133,13 @@ test('firmware that cannot open is named, with the reason', async () => {
     'autorun/autorun.sh': 'FW="2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0"\n',
   }), 'x', assets);
   assert.deepEqual([mini14.status, mini14.name, mini14.askMaker], ['blocked', 'MINIMOD', false]);
-  assert.match(mini14.reason, /MP Selector 1\.3\.1/);
+  assert.match(mini14.reason, /Copy the ZIP into the firmware folder/);
   const arp14 = await plan(await zipOf({
     'autorun/arpeggigator.so': 'x',
     'autorun/autorun.sh': '2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0\n',
   }), 'x', assets);
   assert.deepEqual([arp14.status, arp14.name, arp14.askMaker], ['blocked', 'ArpeggiGator', false]);
-  assert.match(arp14.reason, /MP Selector 1\.3\.1/);
+  assert.match(arp14.reason, /Copy the ZIP into the firmware folder/);
   const beat = await plan(await zipOf({ 'autorun/autorun.json': '{}', 'autorun/beattrain': 'ELF' }), 'x', assets);
   assert.deepEqual([beat.status, beat.name, beat.askMaker], ['blocked', 'Beat-Train', false]);
   assert.match(beat.reason, /runs as it is/);
@@ -149,9 +149,18 @@ test('firmware that cannot open is named, with the reason', async () => {
   const sxl031 = await plan(await zipOf({ 'MPC SXL/autorun/1.4.0.8-to-1.3.xor.gz': 'x' }), 'x', assets);
   assert.deepEqual([sxl031.status, sxl031.name, sxl031.askMaker], ['blocked', 'MPC SXL', false]);
   assert.match(sxl031.reason, /card of its own/);
+  const grid14 = await plan(await zipOf({ 'GRIDZILLA-1.4/Setup/99-gridzilla-startup.conf': 'x' }), 'x', assets);
+  assert.match(grid14.reason, /installs itself onto the MPC/);
+  const am14 = await plan(await zipOf({ 'autorun/mod-launcher.sh': 'x', 'autorun/legacy14-preflight.sh': 'x' }), 'x', assets);
+  assert.match(am14.reason, /its own installer/);
+  const sxlWeb = await plan(await zipOf({ 'autorun/autorun.json': '{}', 'autorun/sxl-sd-maintenance': 'x' }), 'x', assets);
+  assert.deepEqual([sxlWeb.name, sxlWeb.askMaker], ['MPC SXL', false]);
   const other = await plan(await zipOf({ 'autorun/autorun.json': '{}' }), 'x', assets);
   assert.match(other.reason, /does not know this firmware/);
-  assert.equal(other.askMaker, true);
+  assert.deepEqual([other.askMaker, other.drop], [true, true]);
+  assert.ok(beat.drop && !qolOld.drop);
+  const bare = await plan(await zipOf({ 'My OS/autorun/autorun.sh': 'x' }), 'x', assets);
+  assert.match(bare.reason, /Copy the ZIP/);
   assert.ok(!qolOld.askMaker);
   const junk = await plan(await zipOf({ 'holiday.jpg': 'x' }), 'x', assets);
   assert.match(junk.reason, /does not look like/);
