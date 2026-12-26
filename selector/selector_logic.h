@@ -13,6 +13,28 @@ struct selector_item {
 
 enum { SELECTOR_SHUTDOWN_RESULT = -2 };
 
+/* A countdown for work that is done (0 to 1) after so many seconds. It runs down
+ * with the clock and leans toward the newest estimate, so it does not jump about. */
+struct selector_countdown {
+    double at, left;
+    int shown;
+    bool known;
+};
+
+static inline int selector_countdown(struct selector_countdown *c, double done, double seconds)
+{
+    if (done < 0.02 || seconds < 2) return -1;
+    double estimate = done < 1 ? seconds * (1 - done) / done : 0, passed = seconds - c->at;
+    if (!c->known) c->left = estimate;
+    else c->left += (estimate - c->left) * (passed < 4 ? passed / 4 : 1) - passed;
+    if (c->left < 0) c->left = 0;
+    c->at = seconds;
+    int left = (int)(c->left + 0.999);
+    if (!c->known || left < c->shown || left > c->shown + 3) c->shown = left;
+    c->known = true;
+    return c->shown;
+}
+
 /* Item 0 is Akai. Cursor indexes visible entries and a selected result indexes all items. */
 struct selector {
     struct selector_item *items;

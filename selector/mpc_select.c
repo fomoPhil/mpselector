@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Jog-wheel firmware selector. Usage: mpc-select LAST MESSAGE [ID NAME]...
  * Prints the chosen ID or /shutdown. A failure lets the caller fall back to Akai.
- * mpc-select --adding NAME BYTES FOLDER shows progress until its input ends.
+ * mpc-select --adding NAME BYTES FOLDER NUMBER COUNT shows progress until its input ends.
  * The caller must stop ac50 first. */
 #define _POSIX_C_SOURCE 200809L
 #include "mpc_display.h"
@@ -362,27 +362,39 @@ static int run(struct selector *s, const char *message,
 
 /* The caller unpacks into folder and closes our input when it is done. Space
  * used on the card says how far it is, whatever the size of the files. */
-static int show_adding(const char *name, const char *bytes, const char *folder)
+static int show_adding(char **argv)
 {
+    const char *folder = argv[3];
+    double total = strtod(argv[2], NULL), before = -1;
+    struct selector_adding adding = {.name = argv[1], .number = atoi(argv[4]), .count = atoi(argv[5]), .left = -1};
+    struct selector_countdown countdown = {0};
     struct statvfs card;
-    double total = strtod(bytes, NULL), before = -1;
-    unsigned shown = 0;
     bool screen = mpc_display_open() == 0;
+    int64_t began = time_ms(), looked = 0;
+    uint32_t *shown = NULL;
     if (statvfs(folder, &card) == 0) before = (double)card.f_bavail * card.f_frsize;
     for (;;) {
-        unsigned done = 0;
-        if (before >= 0 && total > 0 && statvfs(folder, &card) == 0) {
-            double part = (before - (double)card.f_bavail * card.f_frsize) / total * 256;
-            done = part <= 0 ? 0 : part >= 256 ? 256 : (unsigned)part;
+        int64_t now = time_ms();
+        adding.seconds = (float)(now - began) / 1000;
+        if (now - looked >= 250 && before >= 0 && total > 0 && statvfs(folder, &card) == 0) {
+            double done = (before - (double)card.f_bavail * card.f_frsize) / total;
+            if (done > 0.99) done = 0.99; /* The rest is up to the caller. */
+            if (done > adding.done) adding.done = (float)done;
+            adding.left = adding.done < 0.99f ? selector_countdown(&countdown, adding.done, adding.seconds) : 0;
+            looked = now;
         }
-        if (done < shown) done = shown;
         if (screen) {
-            selector_draw_adding(frames[0], name, done);
-            if (mpc_display_native_frame(frames[0]) < 0) screen = false;
+            uint32_t *frame = shown == frames[0] ? frames[1] : frames[0];
+            unsigned top = 0, bottom = SELECTOR_H;
+            selector_draw_adding(frame, &adding);
+            if (!shown || selector_changed_rows(shown, frame, &top, &bottom)) {
+                if (mpc_display_native_rows(frame, top, bottom) < 0) screen = false;
+                shown = frame;
+            }
         }
-        shown = done;
+        int64_t next = now + FRAME_MS - time_ms();
         struct pollfd input = {STDIN_FILENO, POLLIN, 0};
-        if (poll(&input, 1, 250) > 0) {
+        if (poll(&input, 1, next > 0 ? (int)next : 0) > 0) {
             char data[256];
             ssize_t n = read(STDIN_FILENO, data, sizeof data);
             if (n == 0 || (n < 0 && errno != EINTR)) break;
@@ -394,7 +406,7 @@ static int show_adding(const char *name, const char *bytes, const char *folder)
 
 int main(int argc, char **argv)
 {
-    if (argc == 5 && !strcmp(argv[1], "--adding")) return show_adding(argv[2], argv[3], argv[4]);
+    if (argc == 7 && !strcmp(argv[1], "--adding")) return show_adding(argv + 1);
     if (argc < 3 || argc % 2 == 0) {
         fputs("usage: mpc-select LAST MESSAGE [ID NAME]...\n", stderr);
         return 2;

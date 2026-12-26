@@ -158,6 +158,8 @@ ADDING=$FW/.adding
 NOT_ADDED="$FW/Not added"
 add_zip() {
     zip=$1
+    number=$2
+    count=$3
     name=$(zip_name "$zip")
     [ -n "$name" ] || name=Firmware
     rm -rf "$ADDING"
@@ -168,46 +170,56 @@ add_zip() {
     elif ! printf '%s\n' "$list" | grep -qE '(^|[ /])(autorun\.sh|autorun\.json|mpselector\.txt|run\.sh)$'; then
         message="$name does not run from a card"
     else
-        bytes=$(printf '%s\n' "$list" | awk 'END { print $1 }')
-        rm -f "$RAM/unzipped"
-        { unzip -q -o "$zip" -d "$ADDING" -x '__MACOSX/*' >> "$RAM/adding.log" 2>&1 && sync && : > "$RAM/unzipped"; } |
-            "$RAM/mpc-select" --adding "$name" "$bytes" "$FW" 2>> "$RAM/adding.log"
+        # Each file takes up to a whole cluster on the card, half of one more on average.
+        bytes=$(printf '%s\n' "$list" | awk 'END { print $1 + $2 * 16384 }')
+        rm -f "$RAM/added"
+        unpack | "$RAM/mpc-select" --adding "$name" "$bytes" "$FW" "$number" "$count" 2>> "$RAM/adding.log"
         mount_matches || return 1
-        if [ ! -f "$RAM/unzipped" ]; then
-            message="$name: the ZIP is damaged"
-            [ "$(df -Pk "$FW" | awk 'NR == 2 { print $4 }')" -ge 1024 ] || message="No room on the card for $name"
-        elif raw=$(raw_root "$ADDING"); then
-            # The Add Firmware page gave Melodee and MPC Simple a start script of its own.
-            [ ! -f "$FW/$name/run.sh" ] || mv -f "$FW/$name/run.sh" "$FW/$name/run.sh.old"
-            if place "${raw%/autorun}" "$FW/$name"; then
-                last=$name
-                rm -f "$zip"
-            else
-                message="$name could not be added"
-            fi
-        else
-            # An older download made for MP Selector carries firmware/<id>.
-            message="$name does not run from a card"
-            for dir in "$ADDING"/firmware/*/ "$ADDING"/*/firmware/*/; do
-                [ -f "$dir/run.sh" ] && [ -f "$dir/name" ] || continue
-                id=$(basename "$dir")
-                message="$name could not be added"
-                place "${dir%/}" "$FW/$id" || continue
-                last=$id
-                message=
-                rm -f "$zip"
-            done
-        fi
-        rm -rf "$ADDING"
+        added=$(sed -n 1p "$RAM/added")
+        last=${added:-$last}
+        problem=$(sed -n 2p "$RAM/added")
+        message=${problem:-$message}
     fi
     # Out of the way, so the next start does not try the same ZIP again.
     [ ! -f "$zip" ] || { mkdir -p "$NOT_ADDED" && mv -f "$zip" "$NOT_ADDED/"; }
     sync
 }
 
+# The progress screen stays up until this ends. It runs in a pipe, so it leaves
+# the entry to show and a message in a file.
+unpack() {
+    entry=
+    message="$name: the ZIP is damaged"
+    if ! { unzip -q -o "$zip" -d "$ADDING" -x '__MACOSX/*' >> "$RAM/adding.log" 2>&1 && sync; }; then
+        [ "$(df -Pk "$FW" | awk 'NR == 2 { print $4 }')" -ge 1024 ] || message="No room on the card for $name"
+    elif ! mount_matches; then
+        return
+    elif raw=$(raw_root "$ADDING"); then
+        # The Add Firmware page gave Melodee and MPC Simple a start script of its own.
+        [ ! -f "$FW/$name/run.sh" ] || mv -f "$FW/$name/run.sh" "$FW/$name/run.sh.old"
+        message="$name could not be added"
+        ! place "${raw%/autorun}" "$FW/$name" || entry=$name
+    else
+        # An older download made for MP Selector carries firmware/<id>.
+        message="$name does not run from a card"
+        for dir in "$ADDING"/firmware/*/ "$ADDING"/*/firmware/*/; do
+            [ -f "$dir/run.sh" ] && [ -f "$dir/name" ] || continue
+            id=$(basename "$dir")
+            message="$name could not be added"
+            ! place "${dir%/}" "$FW/$id" || entry=$id
+        done
+    fi
+    [ -z "$entry" ] || { message=; rm -f "$zip"; }
+    rm -rf "$ADDING"
+    printf '%s\n' "$entry" "$message" > "$RAM/added"
+}
+
+# An update moves in file by file, which needs no second copy on the card.
 place() {
     if [ -e "$2" ]; then
-        cp -R "$1"/. "$2"/
+        (cd "$1" && find . -type d -exec sh -c 'for dir; do mkdir -p "$0/$dir"; done' "$2" {} + &&
+            find . -type f -exec sh -c 'for file; do mv -f "$file" "$0/$file"; done' "$2" {} +)
+        [ -z "$(find "$1" -type f)" ]
     else
         mv "$1" "$2"
     fi && sync
@@ -475,8 +487,11 @@ rm -f "$VIEW_STATE" && mount_matches || finish
 clear_akai_dropins
 last=$(cat "$LAST" 2>/dev/null)
 while mount_matches; do
-    for zip in "$FW"/*.[zZ][iI][pP]; do
-        [ ! -f "$zip" ] || add_zip "$zip" || finish
+    set -- "$FW"/*.[zZ][iI][pP]
+    number=0
+    for zip; do
+        number=$((number + 1))
+        [ ! -f "$zip" ] || add_zip "$zip" "$number" "$#" || finish
     done
     set --
     for dir in "$FW"/*/; do

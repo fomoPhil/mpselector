@@ -2,6 +2,7 @@
 #include "selector_draw.h"
 #include "selector_font.h"
 #include <math.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -204,14 +205,65 @@ static void draw_shutdown(uint32_t *pixels)
     text_at_size(pixels, 29, 110, 262, "Do you want to shut down?", text, false, 20);
 }
 
-void selector_draw_adding(uint32_t *pixels, const char *name, unsigned done)
+static bool inside_round_box(float x, float y, float half_width, float half_height, float radius)
 {
+    float dx = fmaxf(fabsf(x) - half_width + radius, 0), dy = fmaxf(fabsf(y) - half_height + radius, 0);
+    return fabsf(x) < half_width && fabsf(y) < half_height && dx * dx + dy * dy <= radius * radius;
+}
+
+/* A zipper that opens as far as the files are unpacked. */
+static void draw_zipper(uint32_t *pixels, float done, float seconds)
+{
+    enum { LEFT = 24, RIGHT = 296, MIDDLE = 116, TAPE = 11, TOOTH = 12 };
+    const float slider = LEFT + 14 + done * (RIGHT - LEFT - 28);
+    const float glint = LEFT - 20 + fmodf(seconds / 1.6f, 1) * (RIGHT - LEFT + 40);
+    const float swing = 0.55f * sinf(seconds * 5.5f), turn = cosf(swing), lean = sinf(swing);
+    for (int y = MIDDLE - 34; y < MIDDLE + 46; ++y) {
+        for (int x = LEFT - 12; x < RIGHT + 12; ++x) {
+            uint32_t *pixel = &pixels[y * SELECTOR_W + x];
+            float gap = fminf(fmaxf((slider - x) / 64, 0), 1);
+            gap = 18 * gap * gap * (3 - 2 * gap);
+            int side = y < MIDDLE ? 0 : 1;
+            float away = fabsf(y + 0.5f - MIDDLE) - gap;
+            if (x < LEFT || x >= RIGHT)
+                away = TAPE;
+            else if (away < 0 && gap > 0)
+                *pixel = mix(ACCENT, BACKGROUND, fmodf(x + y + 1000 - fmodf(seconds, 100) * 48 + 4800, 24) < 12 ? 0 : 44);
+            else if (away < TAPE)
+                *pixel = DIVIDER;
+            /* Teeth of the two sides sit between each other where it is closed. */
+            if ((x + side * TOOTH / 2) % TOOTH < TOOTH / 2 - 1 && away > -4 && away < 5) {
+                float shine = fmaxf(1 - fabsf(x - glint) / 18, 0);
+                *pixel = mix(0x9c918cu, INK, (unsigned)(shine * 256));
+            }
+            /* The slider, and its pull tab swinging below. */
+            float from_x = x - slider, from_y = y - (MIDDLE + 9.0f);
+            float tab_x = from_x * turn - from_y * lean, tab_y = from_x * lean + from_y * turn;
+            if (inside_round_box(tab_x, tab_y - 15, 6, 17, 4) && !inside_round_box(tab_x, tab_y - 25, 2.5f, 3.5f, 2.5f))
+                *pixel = ACCENT;
+            if (inside_round_box(from_x, y - MIDDLE, 9, 15, 5))
+                *pixel = inside_round_box(from_x, y - MIDDLE, 7, 13, 4) ? INK : BACKGROUND;
+        }
+    }
+}
+
+void selector_draw_adding(uint32_t *pixels, const struct selector_adding *adding)
+{
+    char text[32];
+    float done = fminf(fmaxf(adding->done, 0), 1);
     box(pixels, 0, 0, SELECTOR_W, SELECTOR_H, BACKGROUND);
-    label(pixels, 12, 78, SELECTOR_W - 24, "Adding", MUTED, true);
-    text_at_size(pixels, 12, 96, SELECTOR_W - 24, name, INK, true, 20);
-    box(pixels, 40, 130, 240, 6, DIVIDER);
-    box(pixels, 40, 130, (int)(240 * (done < 256 ? done : 256) / 256), 6, ACCENT);
-    label(pixels, 12, 150, SELECTOR_W - 24, "Keep the card in", MUTED, true);
+    if (adding->count > 1) snprintf(text, sizeof text, "Adding %d of %d", adding->number, adding->count);
+    else snprintf(text, sizeof text, "Adding");
+    label(pixels, 12, 22, SELECTOR_W - 24, text, MUTED, true);
+    text_at_size(pixels, 12, 40, SELECTOR_W - 24, adding->name, INK, true, 24);
+    draw_zipper(pixels, done, adding->seconds);
+    /* 100% means finished, which only the caller knows. */
+    snprintf(text, sizeof text, "%d%%", (int)(done * 100));
+    text_at_size(pixels, 24, 172, 96, text, INK, false, 24);
+    if (adding->left > 0) snprintf(text, sizeof text, "%d:%02d left", adding->left / 60, adding->left % 60);
+    else snprintf(text, sizeof text, "%s", adding->left == 0 ? "Almost done" : "");
+    text_at_size(pixels, 296 - (int)strlen(text) * 12, 172, (int)strlen(text) * 12, text, INK, false, 24);
+    label(pixels, 12, 212, SELECTOR_W - 24, "Keep the card in", MUTED, true);
 }
 
 void selector_draw(uint32_t *pixels, const struct selector *menu, float position, const char *message)

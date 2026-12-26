@@ -70,7 +70,7 @@ You can also shut down, take the card out and turn the MPC back on.
 1. Download a firmware from its maker.
 2. Copy the ZIP into the `firmware` folder on your card.
 
-You do not need to unzip it. The next time MP Selector starts, it adds the firmware, deletes the ZIP and opens Cover Flow. A big one takes a minute or two, with a progress bar. Keep the card in until it is done.
+You do not need to unzip it. The next time MP Selector starts, it adds the firmware, deletes the ZIP and opens Cover Flow. The screen shows how much is done and how long is left. Most take under half a minute. Keep the card in until it is done.
 
 **To update a firmware,** copy in the newer ZIP. It goes over the old one, and files you saved there stay.
 
