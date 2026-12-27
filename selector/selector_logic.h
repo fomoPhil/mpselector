@@ -3,6 +3,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 struct selector_item {
     const char *id, *name, *caption;
@@ -12,6 +13,40 @@ struct selector_item {
 };
 
 enum { SELECTOR_SHUTDOWN_RESULT = -2 };
+
+/* What the opening screen does next. shown is the picture on the panel, 0 for none.
+ * A program that is starting often holds the panel with an empty picture first:
+ * ours goes over it until something is drawn there. */
+enum opening_step { OPENING_START, OPENING_DRAW, OPENING_COVER, OPENING_UNCOVER, OPENING_WAIT, OPENING_DONE };
+struct opening { uint32_t ours, menu, covered; int covers; int64_t theirs_since; };
+#define OPENING_SETTLED_MS 5000
+
+/* The picture whose content decides the next step: theirs, on the panel or under ours. */
+static inline uint32_t opening_theirs(const struct opening *o, uint32_t shown)
+{
+    return shown == o->ours ? o->covered : shown;
+}
+
+static inline enum opening_step opening_next(struct opening *o, uint32_t shown, bool theirs_empty, int64_t now)
+{
+    if (shown != o->menu) o->menu = 0; /* Off the panel, so its number is free for another picture. */
+    else if (shown) return OPENING_START;
+    if (shown == o->ours && !(o->covered && !theirs_empty)) return OPENING_DRAW;
+    if (shown == o->ours) return OPENING_UNCOVER;
+    o->covered = 0;
+    if (!shown) {
+        o->theirs_since = 0;
+        return OPENING_START;
+    }
+    /* One that keeps sending empty pictures would flicker against ours. */
+    if (theirs_empty && o->covers < 3) {
+        ++o->covers;
+        o->covered = shown;
+        return OPENING_COVER;
+    }
+    if (!o->theirs_since) o->theirs_since = now;
+    return now - o->theirs_since >= OPENING_SETTLED_MS ? OPENING_DONE : OPENING_WAIT;
+}
 
 /* A countdown for work that is done (0 to 1) after so many seconds. It runs down
  * with the clock and leans toward the newest estimate, so it does not jump about. */

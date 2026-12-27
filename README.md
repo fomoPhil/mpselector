@@ -45,6 +45,10 @@ These nine covers are on Phil's own demo card. Your MPC shows what is on your ca
 | Right button | **Star** or **Unstar** the cover |
 | Power, tap | Shut down. Right button is **Yes**. Left button is **No** |
 
+The cover turns while the firmware opens. The slowest ones take about 25 seconds.
+
+<img src="docs/opening.gif" width="320" alt="The MP DOOM cover turning on the MPC screen, with the word Opening under it">
+
 Your stars are saved when you open a cover or shut down.
 
 <img src="docs/screen-library.png" width="320" alt="Library view, a list of what is on the card">

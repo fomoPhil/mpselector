@@ -78,6 +78,23 @@ LAST=$FW/.last
 FAVORITES_OUT=$RAM/favorites.next
 VIEW_STATE=$RAM/view
 message=
+opening=
+
+# The chosen cover turns on the screen until the firmware shows its own picture.
+# It is a service of its own, so it is still there when this session ends and
+# Akai has to load.
+opening_screen() {
+    systemctl stop mpc-select-opening.service 2>/dev/null
+    systemd-run --unit=mpc-select-opening --collect --quiet --expand-environment=no --property=TimeoutStopSec=2s \
+        --property=CPUSchedulingPolicy=fifo --property=CPUSchedulingPriority=1 \
+        "$RAM/mpc-select" --opening "$SD" "$1" "$2" 2>> "$RAM/opening.log" &&
+        opening=$(systemctl show mpc-select-opening.service -p MainPID --value)
+}
+
+opening_ends() {
+    [ -z "$opening" ] || systemctl stop mpc-select-opening.service 2>/dev/null
+    opening=
+}
 
 finish() {
     rm -rf "$STAGE"
@@ -271,14 +288,14 @@ stand_in_akai() {
 }
 
 # Akai's splash service always holds the screen. An app is running while
-# anything more than that holds the pads or the screen.
+# anything more than that and the opening screen holds the pads or the screen.
 holders() {
-    fuser /dev/snd/midiC0D0 /dev/dri/card0 2>/dev/null | tr -s ' \n' ' '
+    fuser /dev/snd/midiC0D0 /dev/dri/card0 2>/dev/null | tr -s ' \n' '\n' | grep -vxF "${opening:-0}" | tr '\n' ' '
 }
 
 services() {
     systemctl list-units --plain --type=service --state=running,activating --no-legend --no-pager 2>/dev/null |
-        awk '$1 !~ /^(ac50|mpc-select)[.]service$/ { print $1 }'
+        awk '$1 !~ /^(ac50|mpc-select|mpc-select-opening)[.]service$/ { print $1 }'
 }
 
 # DSB shows its splash, lets go of the screen and copies the app into memory
@@ -346,6 +363,7 @@ run_raw() {
         message="$label has no start script"
         return
     fi
+    opening_screen "$choice" "$label"
     # Most firmware takes the folder above autorun for the card, so it runs as
     # if it were alone there. One that reads the mount table would take that
     # mount for the card, and runs from its own folder. MP DOOM and SampQOL read
@@ -385,8 +403,10 @@ run_raw() {
     if rmdir "$RUN_ROOT/sample-base" 2>/dev/null; then
         rm -f "$RUN_ROOT/sample-base.next"
     fi
-    # DSB and SamplOS start once per power-on, and leave these files to know.
+    # DSB, SamplOS and 0DDFORM start once per power-on, and leave these to know.
     rm -f "$RUN_ROOT/hs-boot/started" "$RUN_ROOT/sample-base-sd-started"
+    [ ! -d "$RUN_ROOT/ddmods-loader" ] || service_running ddmods-loader.service || service_running ddmods-runtime.service ||
+        rm -rf "$RUN_ROOT/ddmods-loader"
     services > "$RAM/services"
     quiet=$(holders)
     if [ -n "$ac50_mod" ]; then
@@ -508,6 +528,7 @@ while mount_matches; do
         set -- "$@" "$id" "$name"
     done
 
+    opening_ends
     rm -f "$FAVORITES_OUT" || finish
     choice=$(MPC_SELECT_CARD="$SD" MPC_SELECT_FAVORITES_OUT="$FAVORITES_OUT" MPC_SELECT_VIEW_STATE="$VIEW_STATE" \
         "$RAM/mpc-select" "$last" "$message" "$@") || finish
@@ -553,7 +574,10 @@ while mount_matches; do
         { printf '%s\n' "$choice" > "$LAST" && sync; } 2>/dev/null
     fi
     last=$choice
-    [ "$choice" = akai ] && finish
+    if [ "$choice" = akai ]; then
+        opening_screen akai Akai
+        finish
+    fi
 
     log=$RAM/$choice.log
     if [ -n "$raw" ]; then
@@ -564,6 +588,7 @@ while mount_matches; do
 
     # The SD card is noexec, and a firmware must not depend on the card staying put.
     IFS= read -r label < "$FW/$choice/name" || label=$choice
+    opening_screen "$choice" "$label"
     rm -rf "$STAGE"
     if ! { mkdir -p "$STAGE" && cp -R "$FW/$choice"/* "$STAGE"/ && chmod -R 700 "$STAGE" && stage_verified; }; then
         message="$label is damaged on the card"

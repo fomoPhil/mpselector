@@ -2,6 +2,7 @@
 /* Jog-wheel firmware selector. Usage: mpc-select LAST MESSAGE [ID NAME]...
  * Prints the chosen ID or /shutdown. A failure lets the caller fall back to Akai.
  * mpc-select --adding NAME BYTES FOLDER NUMBER COUNT shows progress until its input ends.
+ * mpc-select --opening CARD ID NAME turns the cover until another program has the screen.
  * The caller must stop ac50 first. */
 #define _POSIX_C_SOURCE 200809L
 #include "mpc_display.h"
@@ -9,12 +10,14 @@
 #include "selector_cover.h"
 #include "selector_draw.h"
 #include "selector_logic.h"
+#include "selector_opening.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <glob.h>
 #include <limits.h>
 #include <linux/input.h>
 #include <poll.h>
+#include <signal.h>
 #include <sound/asound.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -404,8 +407,40 @@ static int show_adding(char **argv)
     return 0;
 }
 
+static volatile sig_atomic_t stopped;
+
+static void stop(int signal)
+{
+    (void)signal;
+    stopped = 1;
+}
+
+static int show_opening(char **argv)
+{
+    struct selector_item item = {.id = argv[2], .name = argv[3]};
+    load_cover(argv[1], &item);
+    sigaction(SIGTERM, &(struct sigaction){.sa_handler = stop}, NULL);
+    if (opening_screen_open() < 0) return 1;
+    int64_t began = time_ms();
+    uint32_t *drawn = NULL;
+    while (!stopped) {
+        int64_t now = time_ms();
+        uint32_t *frame = drawn == frames[0] ? frames[1] : frames[0];
+        unsigned top = 0, bottom = SELECTOR_H;
+        selector_draw_opening(frame, &item, (float)(now - began) / 1000);
+        if (!drawn || selector_changed_rows(drawn, frame, &top, &bottom)) opening_screen_draw(frame, top, bottom);
+        drawn = frame;
+        if (opening_screen_show(now)) break;
+        int64_t left = now + FRAME_MS - time_ms();
+        if (left > 0) poll(NULL, 0, (int)left);
+    }
+    opening_screen_close();
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 5 && !strcmp(argv[1], "--opening")) return show_opening(argv + 1);
     if (argc == 7 && !strcmp(argv[1], "--adding")) return show_adding(argv + 1);
     if (argc < 3 || argc % 2 == 0) {
         fputs("usage: mpc-select LAST MESSAGE [ID NAME]...\n", stderr);
@@ -461,8 +496,11 @@ int main(int argc, char **argv)
         save_view(view_path, &s);
         result = puts(s.result == SELECTOR_SHUTDOWN_RESULT ? "/shutdown" : items[s.result].id) == EOF;
     }
+    /* A firmware's opening screen takes over from the menu without a dark moment. */
+    if (result == 0 && s.result != SELECTOR_SHUTDOWN_RESULT && opening_screen_keep() == 0) goto shown;
 done:
     mpc_display_close();
+shown:
     if (power >= 0) close(power);
     mpc_surface_clear(surface);
     close(surface);
