@@ -1,57 +1,64 @@
-MP SELECTOR 1.3.1
+MP SELECTOR 1.4.0
 For Akai MPC Sample running firmware 1.4.0.8
 
 Pick what runs by its cover. Turn the dial on your MPC and press it.
-The download has one cover, Akai. It does not install any other firmware.
+MP DOOM is already on it. Add any other firmware by dropping in its ZIP.
 
-1. Prepare your microSD
-   Use a spare exFAT card. It can have any name. Back up any files you
-   want to keep. If the card already has an autorun.sh, autorun folder or
-   firmware folder, use another card for this first install. Replacing an
-   existing launcher can disable it.
+SET UP YOUR CARD
 
-   Unzip MP Selector on your computer. Open "SD Card Files" and copy its three
-   items to the top level of the card: autorun.sh, autorun and firmware.
-   When you open the card, you should see those three items side by side.
+1. Copy the files
+   Use a spare exFAT microSD card. It can have any name.
+   Unzip MP Selector on your computer and open "SD Card Files".
+   Drag the three things inside onto the card: autorun.sh, autorun, firmware.
 
-2. Open the selector
-   Eject the card from your computer. On the MPC, save your current project.
-   Hold Shift and press Pad 8 to open MIDI Config. Under Dev Enhancements
-   (Beta), enable Developer Mode. Insert the card and choose Yes when Akai
-   asks to run its autorun script. Turn the dial to browse and press it to open.
+   Card already in use? Back it up first. If it already has an autorun folder,
+   that is another firmware. Use a different card, or move that folder off.
 
-What to press
-   B1 switches between Cover Flow and Library. B2 shows Favorites or all
-   entries. B3 stars the current entry. Open an entry or confirm shutdown to
-   save a change to your favorites.
+2. Turn on Developer Mode (once)
+   On the MPC, hold Shift and press Pad 8. Open Dev Enhancements (Beta) and
+   turn on Developer Mode.
 
-   In Cover Flow, a Power tap opens Shutdown. B1 cancels. B3 confirms.
+3. Start
+   Save your beat. Put the card in the MPC and press Yes (left button).
 
-Add firmware
-   MP Selector does not include other firmware. Download one from its maker
-   and unzip it. In the card's "firmware" folder, make a new folder with the
-   name you want to see on the MPC. Copy everything from the download into
-   that folder, as it is. It runs the way it would alone on a card.
+ADD FIRMWARE
 
-   For a cover, add a square picture named cover.png or cover.jpg to the
-   same folder.
+1. Download it from its maker. Leave it as a ZIP.
+2. Drag the ZIP into the "firmware" folder on your card.
+3. Put the card in the MPC. MP Selector unpacks it and shows it in Cover Flow.
 
-   Mods that change the Akai app itself open on 1.4.0.8 when their download
-   supports 1.4.0.8. Mods made only for Akai 1.3 still do not run on 1.4;
-   their cover says "Requires Akai firmware 1.3.0.12".
+   Did your computer unzip it for you? Drag that folder in instead.
+   To update a firmware, drop in the new ZIP. Your files in it stay.
+   To remove one, delete its folder.
+   For a cover, put a square cover.png or cover.jpg in its folder.
 
-   The list of firmware tried so far is at philwoolley.com/mpselector
+   A ZIP that could not be added is moved to "firmware/Not added".
+   Firmware made only for Akai 1.3 says "Requires Akai firmware 1.3.0.12".
+   Tested firmware: philwoolley.com/mpselector
 
-   For firmware makers: https://github.com/fomoPhil/mpselector
+BUTTONS
 
-If you see the stock sampler
-   Check the exact Akai version and the Developer Mode switch. From stock,
-   with your work saved and card activity finished, reinsert the prepared card.
-   If no prompt appears, check that autorun.sh is at the top of the card.
+   Dial           Turn to browse, press to open
+   Left button    Library list, or covers
+   Middle button  Favorites, or everything
+   Right button   Star
+   Power, tap     Shut down
 
-To go back to stock
-   Choose Akai in the selector and decline the card script if asked again.
-   You can also shut down, remove the selector card and turn the MPC back on.
-   MP Selector runs from microSD. Nothing is installed on the MPC.
+UPDATE MP SELECTOR
 
+   Copy only autorun.sh and autorun to the card and replace the old ones.
+   Do not replace the firmware folder. That would delete what you added.
+
+GO BACK TO THE AKAI SAMPLER
+
+   Choose Akai. If the MPC asks to run the card script again, press No
+   (right button). Or shut down and take the card out.
+   MP Selector runs from the card. Nothing is installed on the MPC.
+
+NO COVER FLOW?
+
+   Check that Developer Mode is on, the MPC is on Akai 1.4.0.8, and autorun.sh
+   is at the top of the card. Save your work and put the card in again.
+
+For firmware makers: philwoolley.com/mpselector/standard
 MP Selector is an independent project by Phil Woolley.

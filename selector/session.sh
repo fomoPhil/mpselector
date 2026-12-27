@@ -78,6 +78,23 @@ LAST=$FW/.last
 FAVORITES_OUT=$RAM/favorites.next
 VIEW_STATE=$RAM/view
 message=
+opening=
+
+# The chosen cover turns on the screen until the firmware shows its own picture.
+# It is a service of its own, so it is still there when this session ends and
+# Akai has to load.
+opening_screen() {
+    systemctl stop mpc-select-opening.service 2>/dev/null
+    systemd-run --unit=mpc-select-opening --collect --quiet --expand-environment=no --property=TimeoutStopSec=2s \
+        --property=CPUSchedulingPolicy=fifo --property=CPUSchedulingPriority=1 \
+        "$RAM/mpc-select" --opening "$SD" "$1" "$2" 2>> "$RAM/opening.log" &&
+        opening=$(systemctl show mpc-select-opening.service -p MainPID --value)
+}
+
+opening_ends() {
+    [ -z "$opening" ] || systemctl stop mpc-select-opening.service 2>/dev/null
+    opening=
+}
 
 finish() {
     rm -rf "$STAGE"
@@ -125,16 +142,104 @@ standard() {
 }
 
 # A folder that holds another firmware's own files, unchanged, is an entry too:
-# its autorun folder, or everything its download puts on a card. MP DOOM's
-# download keeps what goes on the card in a folder named SD.
+# its autorun folder, or everything its download puts on a card. Many downloads
+# keep that one or two folders down, next to their manuals.
 raw_root() {
-    for root in "$1/autorun" "$1/SD/autorun" "$1"; do
+    for root in "$1/autorun" "$1/SD/autorun" "$1" "$1"/*/autorun "$1"/* "$1"/*/*/autorun "$1"/*/*; do
         if [ -f "$root/$STANDARD" ] || [ -f "$root/autorun.sh" ] || [ -f "$root/autorun.json" ]; then
             printf '%s\n' "$root"
             return 0
         fi
     done
     return 1
+}
+
+# "SampQOL-OS-v0.5.2.zip" is SampQOL OS, so the next version lands in the same folder.
+zip_name() {
+    name=${1##*/}
+    printf '%s\n' "${name%.*}" | tr '_-' '  ' | awk '{
+        for (i = 1; i <= NF; i++) {
+            word = tolower($i)
+            if (i > 1 && (word ~ /^[vr]?[.]?[0-9]+[.][0-9]/ || word ~ /^[vr][.]?[0-9]/ || word ~ /^[(][0-9]+[)]$/ ||
+                word ~ /^(alpha|beta)/ || (word == "mpc" && tolower($(i + 1)) == "sample"))) break
+            out = out (i > 1 ? " " : "") $i
+        }
+        print out
+    }'
+}
+
+# A download dropped into the firmware folder as a ZIP is unpacked into a folder
+# of its own, and the ZIP is removed once its files are on the card. A newer
+# version goes over the older one, so what the user saved in there stays.
+ADDING=$FW/.adding
+NOT_ADDED="$FW/Not added"
+add_zip() {
+    zip=$1
+    number=$2
+    count=$3
+    name=$(zip_name "$zip")
+    [ -n "$name" ] || name=Firmware
+    rm -rf "$ADDING"
+    if ! list=$(unzip -l "$zip" 2>/dev/null); then
+        message="$name: the ZIP is damaged"
+    elif printf '%s\n' "$list" | grep -q '/mpc-select$'; then
+        message="MP Selector is already on this card"
+    elif ! printf '%s\n' "$list" | grep -qE '(^|[ /])(autorun\.sh|autorun\.json|mpselector\.txt|run\.sh)$'; then
+        message="$name does not run from a card"
+    else
+        # Each file takes up to a whole cluster on the card, half of one more on average.
+        bytes=$(printf '%s\n' "$list" | awk 'END { print $1 + $2 * 16384 }')
+        rm -f "$RAM/added"
+        unpack | "$RAM/mpc-select" --adding "$name" "$bytes" "$FW" "$number" "$count" 2>> "$RAM/adding.log"
+        mount_matches || return 1
+        added=$(sed -n 1p "$RAM/added")
+        last=${added:-$last}
+        problem=$(sed -n 2p "$RAM/added")
+        message=${problem:-$message}
+    fi
+    # Out of the way, so the next start does not try the same ZIP again.
+    [ ! -f "$zip" ] || { mkdir -p "$NOT_ADDED" && mv -f "$zip" "$NOT_ADDED/"; }
+    sync
+}
+
+# The progress screen stays up until this ends. It runs in a pipe, so it leaves
+# the entry to show and a message in a file.
+unpack() {
+    entry=
+    message="$name: the ZIP is damaged"
+    if ! { unzip -q -o "$zip" -d "$ADDING" -x '__MACOSX/*' >> "$RAM/adding.log" 2>&1 && sync; }; then
+        [ "$(df -Pk "$FW" | awk 'NR == 2 { print $4 }')" -ge 1024 ] || message="No room on the card for $name"
+    elif ! mount_matches; then
+        return
+    elif raw=$(raw_root "$ADDING"); then
+        # The Add Firmware page gave Melodee and MPC Simple a start script of its own.
+        [ ! -f "$FW/$name/run.sh" ] || mv -f "$FW/$name/run.sh" "$FW/$name/run.sh.old"
+        message="$name could not be added"
+        ! place "${raw%/autorun}" "$FW/$name" || entry=$name
+    else
+        # An older download made for MP Selector carries firmware/<id>.
+        message="$name does not run from a card"
+        for dir in "$ADDING"/firmware/*/ "$ADDING"/*/firmware/*/; do
+            [ -f "$dir/run.sh" ] && [ -f "$dir/name" ] || continue
+            id=$(basename "$dir")
+            message="$name could not be added"
+            ! place "${dir%/}" "$FW/$id" || entry=$id
+        done
+    fi
+    [ -z "$entry" ] || { message=; rm -f "$zip"; }
+    rm -rf "$ADDING"
+    printf '%s\n' "$entry" "$message" > "$RAM/added"
+}
+
+# An update moves in file by file, which needs no second copy on the card.
+place() {
+    if [ -e "$2" ]; then
+        (cd "$1" && find . -type d -exec sh -c 'for dir; do mkdir -p "$0/$dir"; done' "$2" {} + &&
+            find . -type f -exec sh -c 'for file; do mv -f "$file" "$0/$file"; done' "$2" {} +)
+        [ -z "$(find "$1" -type f)" ]
+    else
+        mv "$1" "$2"
+    fi && sync
 }
 
 raw_name() {
@@ -183,9 +288,20 @@ stand_in_akai() {
 }
 
 # Akai's splash service always holds the screen. An app is running while
-# anything more than that holds the pads or the screen.
+# anything more than that and the opening screen holds the pads or the screen.
 holders() {
-    fuser /dev/snd/midiC0D0 /dev/dri/card0 2>/dev/null | tr -s ' \n' ' '
+    fuser /dev/snd/midiC0D0 /dev/dri/card0 2>/dev/null | tr -s ' \n' '\n' | grep -vxF "${opening:-0}" | tr '\n' ' '
+}
+
+services() {
+    systemctl list-units --plain --type=service --state=running,activating --no-legend --no-pager 2>/dev/null |
+        awk '$1 !~ /^(ac50|mpc-select|mpc-select-opening)[.]service$/ { print $1 }'
+}
+
+# DSB shows its splash, lets go of the screen and copies the app into memory
+# for some seconds. Its start script or its own service is still at work then.
+still_loading() {
+    kill -0 "$pid" 2>/dev/null || services | grep -vxFf "$RAM/services" | grep -q .
 }
 
 cover() {
@@ -247,6 +363,7 @@ run_raw() {
         message="$label has no start script"
         return
     fi
+    opening_screen "$choice" "$label"
     # Most firmware takes the folder above autorun for the card, so it runs as
     # if it were alone there. One that reads the mount table would take that
     # mount for the card, and runs from its own folder. MP DOOM and SampQOL read
@@ -286,6 +403,11 @@ run_raw() {
     if rmdir "$RUN_ROOT/sample-base" 2>/dev/null; then
         rm -f "$RUN_ROOT/sample-base.next"
     fi
+    # DSB, SamplOS and 0DDFORM start once per power-on, and leave these to know.
+    rm -f "$RUN_ROOT/hs-boot/started" "$RUN_ROOT/sample-base-sd-started"
+    [ ! -d "$RUN_ROOT/ddmods-loader" ] || service_running ddmods-loader.service || service_running ddmods-runtime.service ||
+        rm -rf "$RUN_ROOT/ddmods-loader"
+    services > "$RAM/services"
     quiet=$(holders)
     if [ -n "$ac50_mod" ]; then
         # Mods that drop into ac50.service.d restart the real Akai service
@@ -351,7 +473,7 @@ run_raw() {
             idle=0
         elif [ -n "$seen" ]; then
             idle=$((idle + 1))
-            [ "$idle" -lt 3 ] || break
+            [ "$idle" -lt 3 ] || { [ "$idle" -lt 20 ] && still_loading; } || break
         elif [ "$waited" -ge 60 ]; then
             message="$label did not start"
             break
@@ -385,6 +507,12 @@ rm -f "$VIEW_STATE" && mount_matches || finish
 clear_akai_dropins
 last=$(cat "$LAST" 2>/dev/null)
 while mount_matches; do
+    set -- "$FW"/*.[zZ][iI][pP]
+    number=0
+    for zip; do
+        number=$((number + 1))
+        [ ! -f "$zip" ] || add_zip "$zip" "$number" "$#" || finish
+    done
     set --
     for dir in "$FW"/*/; do
         id=$(basename "$dir")
@@ -400,6 +528,7 @@ while mount_matches; do
         set -- "$@" "$id" "$name"
     done
 
+    opening_ends
     rm -f "$FAVORITES_OUT" || finish
     choice=$(MPC_SELECT_CARD="$SD" MPC_SELECT_FAVORITES_OUT="$FAVORITES_OUT" MPC_SELECT_VIEW_STATE="$VIEW_STATE" \
         "$RAM/mpc-select" "$last" "$message" "$@") || finish
@@ -445,7 +574,10 @@ while mount_matches; do
         { printf '%s\n' "$choice" > "$LAST" && sync; } 2>/dev/null
     fi
     last=$choice
-    [ "$choice" = akai ] && finish
+    if [ "$choice" = akai ]; then
+        opening_screen akai Akai
+        finish
+    fi
 
     log=$RAM/$choice.log
     if [ -n "$raw" ]; then
@@ -456,6 +588,7 @@ while mount_matches; do
 
     # The SD card is noexec, and a firmware must not depend on the card staying put.
     IFS= read -r label < "$FW/$choice/name" || label=$choice
+    opening_screen "$choice" "$label"
     rm -rf "$STAGE"
     if ! { mkdir -p "$STAGE" && cp -R "$FW/$choice"/* "$STAGE"/ && chmod -R 700 "$STAGE" && stage_verified; }; then
         message="$label is damaged on the card"

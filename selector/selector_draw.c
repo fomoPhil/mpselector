@@ -2,6 +2,7 @@
 #include "selector_draw.h"
 #include "selector_font.h"
 #include <math.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -131,34 +132,32 @@ static void draw_library(uint32_t *pixels, const struct selector *menu, bool has
     }
 }
 
-static void draw_cover(uint32_t *pixels, const struct selector_item *item, float distance)
+/* A cover turned by angle around its upright axis, up to a quarter turn. */
+static void draw_turned(uint32_t *pixels, const struct selector_item *item, float center, float angle,
+                        float turn, unsigned opacity)
 {
-    float away = fabsf(distance);
-    float turn = away < 1.0f ? away : 1.0f;
-    float direction = distance < 0.0f ? -1.0f : 1.0f;
-    float angle = -direction * turn;
     float sine = sinf(angle), cosine = cosf(angle);
     float size = 128.0f - 15.0f * turn, half = size / 2.0f;
-    float center = SELECTOR_W / 2.0f + direction * (89.0f * turn + 36.0f * (away - turn));
     const float focal = 245.0f;
     float depth = focal + 37.0f * turn;
     int left = (int)ceilf(center - half * cosine * focal / (depth + half * sine));
     int right = (int)ceilf(center + half * cosine * focal / (depth - half * sine));
+    bool edge = right - left < 4; /* Seen from its side, a cover is still a few pixels thick. */
+    if (edge) left = (int)center - 2, right = left + 4;
     if (left < 0) left = 0;
     if (right > SELECTOR_W) right = SELECTOR_W;
     uint32_t tint = cover_tint(item->id);
-    unsigned opacity = (unsigned)(256.0f - 70.0f * turn);
     for (int x = left; x < right; ++x) {
         /* Undo the projection at the center of the screen column. */
         float offset = x + 0.5f - center;
-        float local = offset * depth / (focal * cosine + offset * sine);
+        float local = edge ? 0 : offset * depth / (focal * cosine + offset * sine);
         int u = (int)((local / size + 0.5f) * SELECTOR_ART_SIZE);
         if (u < 0) u = 0;
         if (u >= SELECTOR_ART_SIZE) u = SELECTOR_ART_SIZE - 1;
         int tall = (int)(size * focal / (depth - local * sine) + 0.5f);
         int top = 111 - tall / 2, bottom = top + tall;
         for (int y = top < GALLERY_TOP ? GALLERY_TOP : top; y < bottom && y < GALLERY_END; ++y) {
-            uint32_t color = cover_pixel(item, tint, u, (y - top) * SELECTOR_ART_SIZE / tall);
+            uint32_t color = edge ? MUTED : cover_pixel(item, tint, u, (y - top) * SELECTOR_ART_SIZE / tall);
             pixels[y * SELECTOR_W + x] = mix(BACKGROUND, color, opacity);
         }
         int reflection = tall * 24 / 128;
@@ -170,7 +169,16 @@ static void draw_cover(uint32_t *pixels, const struct selector_item *item, float
     }
 }
 
-static void draw_gallery(uint32_t *pixels, const struct selector *menu, float position)
+static void draw_cover(uint32_t *pixels, const struct selector_item *item, float distance)
+{
+    float away = fabsf(distance);
+    float turn = away < 1.0f ? away : 1.0f;
+    float direction = distance < 0.0f ? -1.0f : 1.0f;
+    draw_turned(pixels, item, SELECTOR_W / 2.0f + direction * (89.0f * turn + 36.0f * (away - turn)),
+                -direction * turn, turn, (unsigned)(256.0f - 70.0f * turn));
+}
+
+static void draw_backdrop(uint32_t *pixels)
 {
     for (int y = GALLERY_TOP; y < GALLERY_END; ++y) {
         int dy = y - 119;
@@ -180,6 +188,11 @@ static void draw_gallery(uint32_t *pixels, const struct selector *menu, float po
             pixels[y * SELECTOR_W + x] = BACKGROUND + (falloff < 20 ? 20 - falloff : 0) * 0x010101u;
         }
     }
+}
+
+static void draw_gallery(uint32_t *pixels, const struct selector *menu, float position)
+{
+    draw_backdrop(pixels);
     int left = (int)position - 4, right = (int)position + 5;
     if (left < 0) left = 0;
     if (right >= menu->visible_count) right = menu->visible_count - 1;
@@ -202,6 +215,83 @@ static void draw_shutdown(uint32_t *pixels)
     text_at_size(pixels, 29, 67, 262, "Shutdown", text, false, 20);
     box(pixels, 29, 101, 262, 1, text);
     text_at_size(pixels, 29, 110, 262, "Do you want to shut down?", text, false, 20);
+}
+
+static bool inside_round_box(float x, float y, float half_width, float half_height, float radius)
+{
+    float dx = fmaxf(fabsf(x) - half_width + radius, 0), dy = fmaxf(fabsf(y) - half_height + radius, 0);
+    return fabsf(x) < half_width && fabsf(y) < half_height && dx * dx + dy * dy <= radius * radius;
+}
+
+/* A zipper that opens as far as the files are unpacked. */
+static void draw_zipper(uint32_t *pixels, float done, float seconds)
+{
+    enum { LEFT = 24, RIGHT = 296, MIDDLE = 116, TAPE = 11, TOOTH = 12 };
+    const float slider = LEFT + 14 + done * (RIGHT - LEFT - 28);
+    const float glint = LEFT - 20 + fmodf(seconds / 1.6f, 1) * (RIGHT - LEFT + 40);
+    const float swing = 0.55f * sinf(seconds * 5.5f), turn = cosf(swing), lean = sinf(swing);
+    for (int y = MIDDLE - 34; y < MIDDLE + 46; ++y) {
+        for (int x = LEFT - 12; x < RIGHT + 12; ++x) {
+            uint32_t *pixel = &pixels[y * SELECTOR_W + x];
+            float gap = fminf(fmaxf((slider - x) / 64, 0), 1);
+            gap = 18 * gap * gap * (3 - 2 * gap);
+            int side = y < MIDDLE ? 0 : 1;
+            float away = fabsf(y + 0.5f - MIDDLE) - gap;
+            if (x < LEFT || x >= RIGHT)
+                away = TAPE;
+            else if (away < 0 && gap > 0)
+                *pixel = mix(ACCENT, BACKGROUND, fmodf(x + y + 1000 - fmodf(seconds, 100) * 48 + 4800, 24) < 12 ? 0 : 44);
+            else if (away < TAPE)
+                *pixel = DIVIDER;
+            /* Teeth of the two sides sit between each other where it is closed. */
+            if ((x + side * TOOTH / 2) % TOOTH < TOOTH / 2 - 1 && away > -4 && away < 5) {
+                float shine = fmaxf(1 - fabsf(x - glint) / 18, 0);
+                *pixel = mix(0x9c918cu, INK, (unsigned)(shine * 256));
+            }
+            /* The slider, and its pull tab swinging below. */
+            float from_x = x - slider, from_y = y - (MIDDLE + 9.0f);
+            float tab_x = from_x * turn - from_y * lean, tab_y = from_x * lean + from_y * turn;
+            if (inside_round_box(tab_x, tab_y - 15, 6, 17, 4) && !inside_round_box(tab_x, tab_y - 25, 2.5f, 3.5f, 2.5f))
+                *pixel = ACCENT;
+            if (inside_round_box(from_x, y - MIDDLE, 9, 15, 5))
+                *pixel = inside_round_box(from_x, y - MIDDLE, 7, 13, 4) ? INK : BACKGROUND;
+        }
+    }
+}
+
+void selector_draw_adding(uint32_t *pixels, const struct selector_adding *adding)
+{
+    char text[32];
+    float done = fminf(fmaxf(adding->done, 0), 1);
+    box(pixels, 0, 0, SELECTOR_W, SELECTOR_H, BACKGROUND);
+    if (adding->count > 1) snprintf(text, sizeof text, "Adding %d of %d", adding->number, adding->count);
+    else snprintf(text, sizeof text, "Adding");
+    label(pixels, 12, 22, SELECTOR_W - 24, text, MUTED, true);
+    text_at_size(pixels, 12, 40, SELECTOR_W - 24, adding->name, INK, true, 24);
+    draw_zipper(pixels, done, adding->seconds);
+    /* 100% means finished, which only the caller knows. */
+    snprintf(text, sizeof text, "%d%%", (int)(done * 100));
+    text_at_size(pixels, 24, 172, 96, text, INK, false, 24);
+    if (adding->left > 0) snprintf(text, sizeof text, "%d:%02d left", adding->left / 60, adding->left % 60);
+    else snprintf(text, sizeof text, "%s", adding->left == 0 ? "Almost done" : "");
+    text_at_size(pixels, 296 - (int)strlen(text) * 12, 172, (int)strlen(text) * 12, text, INK, false, 24);
+    label(pixels, 12, 212, SELECTOR_W - 24, "Keep the card in", MUTED, true);
+}
+
+void selector_draw_opening(uint32_t *pixels, const struct selector_item *item, float seconds)
+{
+    const float half_turn = 3.14159265f;
+    box(pixels, 0, 0, SELECTOR_W, SELECTOR_H, BACKGROUND);
+    draw_backdrop(pixels);
+    /* One full turn takes 2.4 seconds. It slows down to face the front, where
+     * the picture on the menu left it, and both sides carry the cover. */
+    float part = fmodf(seconds / 1.2f, 1) * half_turn;
+    float angle = part - 0.35f * sinf(2 * part);
+    if (angle > half_turn / 2) angle -= half_turn;
+    float turn = fabsf(sinf(angle));
+    draw_turned(pixels, item, SELECTOR_W / 2.0f, angle, turn, (unsigned)(256.0f - 90.0f * turn));
+    text_at_size(pixels, 12, 195, SELECTOR_W - 24, item->name, INK, true, 20);
+    label(pixels, 12, 220, SELECTOR_W - 24, "Opening", MUTED, true);
 }
 
 void selector_draw(uint32_t *pixels, const struct selector *menu, float position, const char *message)

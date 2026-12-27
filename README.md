@@ -10,11 +10,11 @@ The whole thing on one page: [quick guide](docs/guide.png).
 
 ## Download
 
-**[Download MP-Selector-1.3.1.zip](https://github.com/fomoPhil/mpselector/releases/latest/download/MP-Selector-1.3.1.zip)**
+**[Download MP-Selector-1.4.0.zip](https://github.com/fomoPhil/mpselector/releases/latest/download/MP-Selector-1.4.0.zip)**
 
 Tested on MPC Sample firmware **1.4.0.8**. The checksum is on the [release page](https://github.com/fomoPhil/mpselector/releases/latest).
 
-The download has one cover, **Akai**. It does not include or install any other firmware. You [add your own](#add-firmware).
+The download opens with two covers, **Akai** and [**MP DOOM**](https://philwoolley.com/mpdoom). You [add the rest](#add-firmware).
 
 ## Set up your card
 
@@ -45,9 +45,19 @@ These nine covers are on Phil's own demo card. Your MPC shows what is on your ca
 | Right button | **Star** or **Unstar** the cover |
 | Power, tap | Shut down. Right button is **Yes**. Left button is **No** |
 
+The cover turns while the firmware opens. The slowest ones take about 25 seconds.
+
+<img src="docs/opening.gif" width="320" alt="The MP DOOM cover turning on the MPC screen, with the word Opening under it">
+
 Your stars are saved when you open a cover or shut down.
 
 <img src="docs/screen-library.png" width="320" alt="Library view, a list of what is on the card">
+
+## Update MP Selector
+
+Unzip the new download. From `SD Card Files`, copy `autorun.sh` and `autorun` onto your card and replace the old ones. Leave your `firmware` folder alone, or you lose what you added.
+
+Coming from 1.3.1 or older? To get MP DOOM too, copy the `MP DOOM` folder from the download's `firmware` folder into yours.
 
 ## Go back to the Akai sampler
 
@@ -61,49 +71,71 @@ You can also shut down, take the card out and turn the MPC back on.
 
 ## Add firmware
 
-MP Selector is the menu. It does not come with other firmware. You download a firmware from its maker and copy it onto your card. Needs MP Selector 1.2 or later.
+1. Download a firmware from its maker.
+2. Copy the ZIP into the `firmware` folder on your card.
 
-1. Download the firmware from its own page and unzip it.
-2. On your card, open `firmware` and make a new folder. Its name is what the MPC shows.
-3. Copy everything from the download into that folder, as it is.
+You do not need to unzip it. The next time MP Selector starts, it adds the firmware, deletes the ZIP and opens Cover Flow. The screen shows how much is done and how long is left. Most take under half a minute. Keep the card in until it is done.
 
-The firmware runs the way it would alone on a card. Folders it keeps at the top of a card, such as `MPC-Simple`, can stay inside its own folder.
+**To update a firmware,** copy in the newer ZIP. It goes over the old one, and files you saved there stay.
 
-For a cover, add a square picture named `cover.png` or `cover.jpg` to the same folder.
+**To remove one,** delete its folder from `firmware`.
 
-### Opened on Akai 1.4.0.8
+If a ZIP cannot be added, Cover Flow says why and moves it to `firmware/Not added`.
 
-Each of these was opened from Cover Flow on an MPC Sample running Akai 1.4.0.8. All copy in unchanged (MPC Calculator ships its own `firmware/mpc-calculator/` folder and also works via the Add Firmware page).
+An unzipped folder works too. Drag it into `firmware` as it is. Its name is what the MPC shows, and you can rename it.
 
-MP DOOM and DFOS need MP Selector 1.2.1. DFOS's own site says it is for Akai 1.3.0.12 and it checks for that. MP Selector 1.2.1 lets it start on 1.4.0.8, where it was tested on one MPC Sample. Its author does not support it there.
+For a cover, add a square picture named `cover.png` or `cover.jpg` to the firmware's folder.
 
-SampQOL OS, ArpeggiGator and MINIMOD (their Akai 1.4.0.8 downloads) need MP Selector **1.3.1**. When opening ArpeggiGator or MINIMOD, if Akai asks to run the card script again, press the right button, **No**, to stay in the mod.
+### Tested firmware
 
-| Firmware | Version |
-| --- | --- |
-| [MP DOOM](https://philwoolley.com/mpdoom) | 1.0.4 |
-| [DFOS](https://getdfos.com) | 0.1.105 Beta |
-| [Melodee](https://github.com/keremimo/melodee-sample/releases) | 0.12.0 |
-| [MPC Simple](https://mpcsimple.com) | 1.0 Beta 15 |
-| [SampQOL OS](https://github.com/snarebes/SampQOL-OS) | 0.5.1 |
-| [ArpeggiGator](https://github.com/OSCILLUNE/ArpeggiGator) | 0.1.2.1 |
-| [MINIMOD](https://github.com/ioma8/mpc-minimod) | 0.12.0 |
-| [MPC Calculator](https://github.com/2wenty2wo/MPC-Calculator) | 0.1.1-beta |
-| [Rhythmer OS](https://jazzyrhythmer.github.io/mpc-sample) | 0.3.0 |
-| [hdslaveOS](https://github.com/hdslave/hdslaveOS) | 0.11.0-hdslave.1 |
-| [EPICYCLE](https://github.com/tubedigga/EPICYCLE) | 0.3.16-pos-clean |
-| [MPC 600 S](https://github.com/LA-2500/MPC-600-S) | 2.1 |
-| [MPCTRACKER](https://github.com/jeffwebb-to/mpc-sample-tracker) | 0.1.1 |
-| [MPC Furnace](https://github.com/garrettjwilke/mpc-furnace) | 1.0.0 |
-| [Beat-Train](https://github.com/drose030/beat-train-mpc-sample) | 1.6 |
-| [MPC Cave Story](https://github.com/garrettjwilke/mpc-cavestory) | 1.0.0 |
-| [MPC TIC-80](https://github.com/garrettjwilke/mpc-tic80) | 1.0.0 |
-| [MPC Gen1Recomp](https://github.com/garrettjwilke/mpc-gen1recomp) | 1.0.1 |
+Each one opened on an MPC Sample with Akai 1.4.0.8, from its maker’s own download.
 
-### Not on Akai 1.4 yet
+| Firmware | Version | What it is |
+| --- | --- | --- |
+| [MP DOOM](https://philwoolley.com/mpdoom) | 1.0.5 | DOOM on the pads. Comes with MP Selector. |
+| [SampQOL OS](https://github.com/snarebes/SampQOL-OS) | 0.5.2 | Adds 16 drum tracks, a step sequencer and a mixer to the Akai sampler. |
+| [Melodee](https://github.com/keremimo/melodee-sample/releases) | 1.1.0 | A 16-track groovebox with instruments and song mode. |
+| [MPC Simple](https://mpcsimple.com) | 1.0 Beta 18 | The classic MPC workflow, with stem splitting. |
+| [MPC 600 S](https://github.com/LA-2500/MPC-600-S) | 2.3C | An MPC 3000-style sampler and sequencer. |
+| [DFOS](https://getdfos.com) | 0.1.105 Beta | A 16-track system with a grid editor and full mixer. |
+| [DSB](https://hsdsb.app/) | 1.1 Beta | A workstation for chopping loops and arranging. |
+| [Rhythmer OS](https://jazzyrhythmer.github.io/mpc-sample) | 0.5.0 | A groovebox with synths, 36 drum kits and break chopping. |
+| [hdslaveOS](https://github.com/hdslave/hdslaveOS) | 1.1.0 | Melodee with hdslave’s own synths and drum machines. |
+| [SamplOS](https://github.com/AldanisVigo/SamplOS-Releases) | 0.1.0 beta 157 | A sampler, sequencer and mixer that also loads MP3s. |
+| [0DDFORM](https://0ddform.com/mpc) | 1.0 beta | Adds a drum grid and piano roll to the Akai sampler. |
+| [MINIMOD](https://github.com/ioma8/mpc-minimod) | 0.12.0 | Adds a bass synth and live looper to the Akai sampler. |
+| [ArpeggiGator](https://github.com/OSCILLUNE/ArpeggiGator) | 0.1.3 | Adds arpeggios and one-pad chords to 16 Levels. |
+| [EMUPLER](https://github.com/OSCILLUNE/emupler) | 0.2.0 | Retro games and a media player. |
+| [MPCTRACKER](https://github.com/jeffwebb-to/mpc-sample-tracker) | 0.1.1 | An eight-track pattern tracker. |
+| [EPICYCLE](https://github.com/tubedigga/EPICYCLE) | 0.3.16 | Loops made by bouncing balls. |
+| [Beat-Train](https://github.com/drose030/beat-train-mpc-sample) | 1.6 | A drum rhythm game. Bring your own songs. |
+| [MPC Drilla](https://github.com/zwarag/mpc-drilla) | 0.7.0 | 31 finger drumming lessons. |
+| [MPC Furnace](https://github.com/garrettjwilke/mpc-furnace) | 1.0.0 | The Furnace music tracker. |
+| [MPC Gen1Recomp](https://github.com/garrettjwilke/mpc-gen1recomp) | 1.0.1 | Pokémon Red, Blue and Yellow. Bring your own game. |
+| [MPC TIC-80](https://github.com/garrettjwilke/mpc-tic80) | 1.0.0 | TIC-80 games. |
+| [MPC Cave Story](https://github.com/garrettjwilke/mpc-cavestory) | 1.0.0 | Cave Story. Bring your own game files. |
+| [MPC Calculator](https://github.com/2wenty2wo/MPC-Calculator) | 0.1.1-beta | A calculator. |
+| [SampleTERM](https://github.com/OSCILLUNE/SampleTERM) | 0.2.0 | A terminal on the pads. |
 
-- Tape Workshop and the sample-base demos check the Akai version themselves and stop on 1.4.0.8. They need an update from their makers.
-- Am MOD, GRIDZILLA, MaiaOS, KAOSAMPLE and older 1.3-only versions of Akai-app mods change the Akai 1.3 app itself. On 1.4 their cover says "Requires Akai firmware 1.3.0.12" and nothing runs.
+DFOS supports Akai 1.4.0.8 from version 0.2.65. Get the newest one.
+
+These projects belong to their creators. Apart from MP DOOM, MP Selector does not include them or speak for them.
+
+If ArpeggiGator or MINIMOD asks to run the card script again, press the right button, **No**, to stay in it.
+
+### Needs a card of its own
+
+These cannot open from a menu. Put them on their own card.
+
+- **MPC SXL** and **SYNTHPLE** only start from the top of the card.
+- **Am MOD** on Akai 1.4 needs its own installer.
+- **GRIDZILLA 1.4** and **Console** install themselves onto the MPC.
+
+### Not on Akai 1.4.0.8 yet
+
+MaiaOS, JIANT FM, KAOSAMPLE and FM-STEP are made for Akai 1.3.0.12. If you add one that changes the Akai app, its cover says "Requires Akai firmware 1.3.0.12" and nothing runs.
+
+Tape Workshop v211 only starts on Akai 1.3.0.12 and 1.4.0.7, so it does not open on 1.4.0.8.
 
 ### If one does not open
 
@@ -112,7 +144,7 @@ After a minute with nothing on screen, Cover Flow comes back and says it did not
 - Put an empty file named `sampleboot.inplace` in the firmware's folder, next to its `autorun.sh`. This is the same file SampleBoot uses.
 - Check the firmware's own page for the Akai version it needs.
 
-The [Add Firmware page](https://philwoolley.com/mpselector/add/) still sets up Melodee and MPC Simple so that quitting them returns to Cover Flow.
+The [Add Firmware page](https://philwoolley.com/mpselector/add/) tells you whether a ZIP opens on Akai 1.4. It can also set up Melodee and MPC Simple so that quitting them returns to Cover Flow.
 
 ### MP Selector Standard
 
@@ -121,8 +153,6 @@ For people who make firmware. It is three rules and one small file in the downlo
 Is your favorite firmware missing from the list, or does it not come back to Cover Flow? Send that page to its developer.
 
 The older way, a `firmware/<id>/` folder shipped in the release, still works on MP Selector 1.1 or later. See [docs/DEVELOPERS.md](docs/DEVELOPERS.md).
-
-If the page does not know a firmware, it tells you to copy it in as above.
 
 Prefer a terminal? `node importer/cli.mjs <release.zip> <card folder>` does the same thing.
 
@@ -155,21 +185,11 @@ When you press the dial, MP Selector copies the folder into memory, because the 
 
 Version 1.0.1 opens only the four named folders.
 
-## Firmware people use
-
-| Project | Made by | Notes |
-| --- | --- | --- |
-| [MPC Simple](https://sourceforge.net/projects/mpcsimple/) | Mike Feedback | Load your samples and make a beat. |
-| [Melodee](https://github.com/keremimo/melodee-sample) | Kerem | Make a song with up to 16 tracks. |
-| [SampQOL OS](https://github.com/snarebes/SampQOL-OS) | snarebes | Adds up to 16 drum tracks, a step sequencer, a mixer with effects, 128-slice chop and stem export to the stock sampler. Free, in beta, runs on firmware 1.3.0.12 and 1.4.0.8 (needs MP Selector 1.3.1 on 1.4.0.8). |
-
-These projects belong to their creators. MP Selector does not include them, install them or speak for them.
-
 ## If something goes wrong
 
 - **You see the Akai sampler, not Cover Flow.** Check that your MPC is on 1.4.0.8 and Developer Mode is on. Save your work, then put the card in again.
 - **No prompt appears.** Check that `autorun.sh` is at the top of the card, next to `autorun` and `firmware`.
-- **Cover Flow shows only Akai.** That is normal on a new card. See [Add firmware](#add-firmware).
+- **Cover Flow shows only Akai and MP DOOM.** That is normal on a new card. See [Add firmware](#add-firmware).
 
 `START HERE.txt` in the download has the same steps.
 
@@ -181,7 +201,7 @@ The selector is a small C program for the MPC's screen, dial and buttons. It bui
 python3 rebuild.py sd-files --zig /path/to/zig
 ```
 
-This makes a new `sd-files` folder with the same files as `SD Card Files` in the download. Build on macOS or Linux.
+This makes a new `sd-files` folder with the same files as `SD Card Files` in the download, apart from MP DOOM. Its source is in its own repo and in the download's `Source` folder. Build on macOS or Linux.
 
 | Folder | What is in it |
 | --- | --- |

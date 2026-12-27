@@ -225,9 +225,10 @@ async function standard(zip) {
 
 const OLD = 'It is made for Akai firmware 1.3.0.12. MP Selector runs on 1.4.0.8, so it cannot open here yet.';
 const LATER = 'MP Selector cannot open this one yet.';
-const COPY = 'It runs as it is on MP Selector 1.2 or later. Unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.';
-const COPY_121 = COPY.replace('1.2 or later', '1.2.1 or later');
-const COPY_131 = COPY.replace('1.2 or later', '1.3.1 or later');
+const DROP = 'Copy the ZIP into the firmware folder on your card. MP Selector 1.4 adds it the next time it starts.';
+const COPY = `It runs as it is. ${DROP}`;
+const INSTALLS = 'It installs itself onto the MPC, so it cannot run from a menu.';
+const OWN_CARD = 'Use it on a card of its own.';
 const AKAI_1408_RE = /2b1ce171e951c90bf08cf375d7db9065f1782745b07a436bb2d22fdaabba0af0|473fb7260e597e61cc55d9d30595eb9d9aa1304ff1b88960e633ad19457dc91a/;
 
 async function supports1408(zip, root) {
@@ -239,27 +240,30 @@ async function supports1408(zip, root) {
 
 // Firmware this tool can name but not add. [marker file, name, reason].
 const KNOWN = [
-  ['autorun/mpcqol-1408.so', 'SampQOL OS', COPY_131],
+  ['autorun/mpcqol-1408.so', 'SampQOL OS', COPY],
   ['autorun/mpcqol.so', 'SampQOL OS', OLD],
   ['WaveGrid/CURRENT', 'GRIDZILLA', OLD],
+  ['Setup/99-gridzilla-startup.conf', 'GRIDZILLA', INSTALLS],
+  ['autorun/legacy14-preflight.sh', 'Am MOD', `On Akai 1.4 it needs its own installer. ${OWN_CARD}`],
   ['autorun/mod-launcher.sh', 'Am MOD', OLD],
   ['autorun/rhythmer/sample-base', 'RHYTHMER OS', COPY],
   ['autorun/app.delta.gz', 'MaiaOS', OLD],
-  ['autorun/arpeggigator.so', 'ArpeggiGator', async (zip, root) => (await supports1408(zip, root)) ? COPY_131 : OLD],
-  ['autorun/minimod.so', 'MINIMOD', async (zip, root) => (await supports1408(zip, root)) ? COPY_131 : OLD],
+  ['autorun/arpeggigator.so', 'ArpeggiGator', async (zip, root) => (await supports1408(zip, root)) ? COPY : OLD],
+  ['autorun/minimod.so', 'MINIMOD', async (zip, root) => (await supports1408(zip, root)) ? COPY : OLD],
   ['autorun/kaoslayer.so', 'KAOSAMPLE', OLD],
   ['autorun/stemloop-mod.so', 'MPC Stemloop', OLD],
   ['autorun/libmpc_pcmfix.so', 'USB DeClick', OLD],
-  ['autorun/1.4.0.8-to-1.3.xor.gz', 'MPC SXL', 'It only starts from the autorun folder at the top of a card, so it cannot open from a menu yet. Use it on a card of its own.'],
+  ['autorun/1.4.0.8-to-1.3.xor.gz', 'MPC SXL', `It only starts from the autorun folder at the top of a card, so it cannot open from a menu yet. ${OWN_CARD}`],
+  ['autorun/sxl-sd-maintenance', 'MPC SXL', `Its installer sets up a whole card. ${OWN_CARD}`],
   ['autorun/1.4-to-1.3.xor.gz', 'MPC SXL', OLD.replace('1.3.0.12', '1.3.0.12 and 1.4.0.7')],
   ['autorun/sampleboot/', 'SampleBoot', 'It is a boot menu of its own. Use it or MP Selector on a card, not both.'],
   ['autorun/mpc-os', 'MPC 600 S', COPY],
-  ['autorun/mpc-doom', 'MP DOOM', COPY_121],
-  ['autorun/dfos-launch.sh', 'DFOS', COPY_121],
+  ['autorun/mpc-doom', 'MP DOOM', COPY],
+  ['autorun/dfos-launch.sh', 'DFOS', COPY],
   ['autorun/tracker.sh', 'MPCTRACKER', COPY],
   ['autorun/doom.sh', 'MPC DOOM', COPY],
   ['autorun/epicycle/', 'EPICYCLE', COPY],
-  ['Console/install.sh', 'Console', 'It installs itself onto the MPC, so it cannot run from a menu.'],
+  ['Console/install.sh', 'Console', INSTALLS],
   ['FMSTEP/bin/', 'FM-STEP', LATER],
   ['autorun/beattrain', 'Beat-Train', COPY],
 ];
@@ -279,7 +283,7 @@ async function known(zip) {
 
 // Decide what to do with a release ZIP.
 //   { status: 'ready', id, name, version, tested, files, keep, warn }
-//   { status: 'blocked', name, reason, problems, askMaker }  askMaker: its developer can add it with the standard
+//   { status: 'blocked', name, reason, problems, drop, askMaker }  drop: the launcher adds the ZIP itself. askMaker: its developer can add it with the standard
 export async function plan(zip, archiveSha, assets) {
   const ready = await standard(zip);
   if (ready) return ready;
@@ -300,13 +304,13 @@ export async function plan(zip, archiveSha, assets) {
   const own = await shipped(zip);
   if (own) return own;
   const found = await known(zip);
-  if (found) return { status: 'blocked', name: found.name, reason: found.reason, askMaker: found.reason === LATER };
-  const card = rootOf(zip, 'autorun/autorun.json');
+  if (found) return { status: 'blocked', name: found.name, reason: found.reason, drop: found.reason === COPY, askMaker: found.reason === LATER };
+  const card = rootOf(zip, 'autorun.json') ?? rootOf(zip, 'autorun.sh');
   return {
-    status: 'blocked', name: '', askMaker: card != null,
+    status: 'blocked', name: '', drop: card != null, askMaker: card != null,
     reason: card == null
       ? 'This ZIP does not look like MPC Sample firmware. Use the ZIP you downloaded from the firmware\'s own page.'
-      : 'This page does not know this firmware. Many run as they are on MP Selector 1.2 or later: unzip it, make a new folder inside the firmware folder on your card, and copy everything into it.',
+      : 'This page does not know this firmware. Many run as they are. ' + DROP,
   };
 }
 

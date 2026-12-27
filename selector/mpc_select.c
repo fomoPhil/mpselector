@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Jog-wheel firmware selector. Usage: mpc-select LAST MESSAGE [ID NAME]...
  * Prints the chosen ID or /shutdown. A failure lets the caller fall back to Akai.
+ * mpc-select --adding NAME BYTES FOLDER NUMBER COUNT shows progress until its input ends.
+ * mpc-select --opening CARD ID NAME turns the cover until another program has the screen.
  * The caller must stop ac50 first. */
 #define _POSIX_C_SOURCE 200809L
 #include "mpc_display.h"
@@ -8,17 +10,21 @@
 #include "selector_cover.h"
 #include "selector_draw.h"
 #include "selector_logic.h"
+#include "selector_opening.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <glob.h>
 #include <limits.h>
 #include <linux/input.h>
 #include <poll.h>
+#include <signal.h>
 #include <sound/asound.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -49,8 +55,39 @@ static FILE *open_regular_file(const char *path)
 
 #define PICTURE_BYTES (16u << 20)
 
+/* The folder an entry starts from: its own, or its autorun folder up to two
+ * folders down. The order matches raw_root in session.sh. */
+static bool find_start_folder(const char *card, const char *id, char *folder)
+{
+    static const char *const places[] = {"/autorun", "/SD/autorun", "", "/*/autorun", "/*", "/*/*/autorun", "/*/*"};
+    static const char *const starts[] = {"mpselector.txt", "autorun.sh", "autorun.json"};
+    char pattern[PATH_MAX];
+    size_t used = 0;
+    const char *parts[] = {card, "/firmware/", id};
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; ++i)
+        for (const char *c = parts[i]; *c; ++c) {
+            if (used + 3 >= sizeof pattern) return false;
+            if (strchr("*?[]\\", *c)) pattern[used++] = '\\';
+            pattern[used++] = *c;
+        }
+    for (size_t p = 0; p < sizeof places / sizeof places[0]; ++p)
+        for (size_t f = 0; f < sizeof starts / sizeof starts[0]; ++f) {
+            int length = snprintf(pattern + used, sizeof pattern - used, "%s/%s", places[p], starts[f]);
+            if (length < 0 || (size_t)length >= sizeof pattern - used) return false;
+            glob_t matches;
+            bool ok = glob(pattern, 0, NULL, &matches) == 0 && matches.gl_pathc && strlen(matches.gl_pathv[0]) < PATH_MAX;
+            if (ok) {
+                strcpy(folder, matches.gl_pathv[0]);
+                *strrchr(folder, '/') = '\0';
+            }
+            globfree(&matches);
+            if (ok) return true;
+        }
+    return false;
+}
+
 /* A cover is a ready cover.rgb565 or a picture, in the entry's folder or the
- * autorun folder inside it. */
+ * folder it starts from. */
 static bool load_cover_file(const char *path, bool picture, struct selector_item *item)
 {
     FILE *file = open_regular_file(path);
@@ -78,12 +115,14 @@ static void load_cover(const char *card, struct selector_item *item)
     }
     const char *names[] = {"cover.rgb565", "cover.png", "cover.jpg", "cover.jpeg", "cover.bmp",
                            "sampleboot.png", "sampleboot.jpg", "sampleboot.bmp"};
-    const char *folders[] = {"", "/autorun"};
+    char own[PATH_MAX], start[PATH_MAX];
+    int length = snprintf(own, sizeof own, "%s/firmware/%s", card, item->id);
+    if (length < 0 || (size_t)length >= sizeof own) return;
+    const char *folders[] = {own, find_start_folder(card, item->id, start) ? start : own};
     for (size_t f = 0; f < sizeof folders / sizeof folders[0]; ++f)
         for (size_t n = 0; n < sizeof names / sizeof names[0]; ++n) {
-            int length = snprintf(path, sizeof path, "%s/firmware/%s%s/%s", card, item->id, folders[f], names[n]);
-            if (length < 0 || (size_t)length >= sizeof path) return;
-            if (load_cover_file(path, n > 0, item)) return;
+            length = snprintf(path, sizeof path, "%s/%s", folders[f], names[n]);
+            if (length >= 0 && (size_t)length < sizeof path && load_cover_file(path, n > 0, item)) return;
         }
 }
 
@@ -119,29 +158,25 @@ static void load_card_caption(const char *card, struct selector_item *item)
         }
     }
     /* A firmware that follows the MP Selector Standard says how to quit it. */
-    const char *folders[] = {"/autorun", "/SD/autorun", ""};
-    for (size_t i = 0; i < sizeof folders / sizeof folders[0]; ++i) {
-        char path[PATH_MAX], line[128];
-        int length = snprintf(path, sizeof path, "%s/firmware/%s%s/mpselector.txt", card, item->id, folders[i]);
-        if (length < 0 || (size_t)length >= sizeof path) return;
-        FILE *file = open_regular_file(path);
-        if (!file) continue;
-        while (fgets(line, sizeof line, file)) {
-            if (strncmp(line, "quit:", 5)) continue;
-            const char *text = line + 5 + strspn(line + 5, " \t");
-            size_t count = 0;
-            while (text[count] >= 32 && text[count] <= 126 && count + 1 < sizeof item->card_caption) ++count;
-            while (count && text[count - 1] == ' ') --count;
-            if (count) {
-                memcpy(item->card_caption, text, count);
-                item->card_caption[count] = '\0';
-                item->caption = item->card_caption;
-            }
-            break;
+    char folder[PATH_MAX], path[PATH_MAX + 16], line[128];
+    if (!find_start_folder(card, item->id, folder)) return;
+    snprintf(path, sizeof path, "%s/mpselector.txt", folder);
+    FILE *file = open_regular_file(path);
+    if (!file) return;
+    while (fgets(line, sizeof line, file)) {
+        if (strncmp(line, "quit:", 5)) continue;
+        const char *text = line + 5 + strspn(line + 5, " \t");
+        size_t count = 0;
+        while (text[count] >= 32 && text[count] <= 126 && count + 1 < sizeof item->card_caption) ++count;
+        while (count && text[count - 1] == ' ') --count;
+        if (count) {
+            memcpy(item->card_caption, text, count);
+            item->card_caption[count] = '\0';
+            item->caption = item->card_caption;
         }
-        fclose(file);
-        return;
+        break;
     }
+    fclose(file);
 }
 
 static bool load_favorites(const char *card, struct selector_item *items, int count,
@@ -328,8 +363,85 @@ static int run(struct selector *s, const char *message,
     return 0;
 }
 
+/* The caller unpacks into folder and closes our input when it is done. Space
+ * used on the card says how far it is, whatever the size of the files. */
+static int show_adding(char **argv)
+{
+    const char *folder = argv[3];
+    double total = strtod(argv[2], NULL), before = -1;
+    struct selector_adding adding = {.name = argv[1], .number = atoi(argv[4]), .count = atoi(argv[5]), .left = -1};
+    struct selector_countdown countdown = {0};
+    struct statvfs card;
+    bool screen = mpc_display_open() == 0;
+    int64_t began = time_ms(), looked = 0;
+    uint32_t *shown = NULL;
+    if (statvfs(folder, &card) == 0) before = (double)card.f_bavail * card.f_frsize;
+    for (;;) {
+        int64_t now = time_ms();
+        adding.seconds = (float)(now - began) / 1000;
+        if (now - looked >= 250 && before >= 0 && total > 0 && statvfs(folder, &card) == 0) {
+            double done = (before - (double)card.f_bavail * card.f_frsize) / total;
+            if (done > 0.99) done = 0.99; /* The rest is up to the caller. */
+            if (done > adding.done) adding.done = (float)done;
+            adding.left = adding.done < 0.99f ? selector_countdown(&countdown, adding.done, adding.seconds) : 0;
+            looked = now;
+        }
+        if (screen) {
+            uint32_t *frame = shown == frames[0] ? frames[1] : frames[0];
+            unsigned top = 0, bottom = SELECTOR_H;
+            selector_draw_adding(frame, &adding);
+            if (!shown || selector_changed_rows(shown, frame, &top, &bottom)) {
+                if (mpc_display_native_rows(frame, top, bottom) < 0) screen = false;
+                shown = frame;
+            }
+        }
+        int64_t next = now + FRAME_MS - time_ms();
+        struct pollfd input = {STDIN_FILENO, POLLIN, 0};
+        if (poll(&input, 1, next > 0 ? (int)next : 0) > 0) {
+            char data[256];
+            ssize_t n = read(STDIN_FILENO, data, sizeof data);
+            if (n == 0 || (n < 0 && errno != EINTR)) break;
+        }
+    }
+    mpc_display_close();
+    return 0;
+}
+
+static volatile sig_atomic_t stopped;
+
+static void stop(int signal)
+{
+    (void)signal;
+    stopped = 1;
+}
+
+static int show_opening(char **argv)
+{
+    struct selector_item item = {.id = argv[2], .name = argv[3]};
+    load_cover(argv[1], &item);
+    sigaction(SIGTERM, &(struct sigaction){.sa_handler = stop}, NULL);
+    if (opening_screen_open() < 0) return 1;
+    int64_t began = time_ms();
+    uint32_t *drawn = NULL;
+    while (!stopped) {
+        int64_t now = time_ms();
+        uint32_t *frame = drawn == frames[0] ? frames[1] : frames[0];
+        unsigned top = 0, bottom = SELECTOR_H;
+        selector_draw_opening(frame, &item, (float)(now - began) / 1000);
+        if (!drawn || selector_changed_rows(drawn, frame, &top, &bottom)) opening_screen_draw(frame, top, bottom);
+        drawn = frame;
+        if (opening_screen_show(now)) break;
+        int64_t left = now + FRAME_MS - time_ms();
+        if (left > 0) poll(NULL, 0, (int)left);
+    }
+    opening_screen_close();
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
+    if (argc == 5 && !strcmp(argv[1], "--opening")) return show_opening(argv + 1);
+    if (argc == 7 && !strcmp(argv[1], "--adding")) return show_adding(argv + 1);
     if (argc < 3 || argc % 2 == 0) {
         fputs("usage: mpc-select LAST MESSAGE [ID NAME]...\n", stderr);
         return 2;
@@ -384,8 +496,11 @@ int main(int argc, char **argv)
         save_view(view_path, &s);
         result = puts(s.result == SELECTOR_SHUTDOWN_RESULT ? "/shutdown" : items[s.result].id) == EOF;
     }
+    /* A firmware's opening screen takes over from the menu without a dark moment. */
+    if (result == 0 && s.result != SELECTOR_SHUTDOWN_RESULT && opening_screen_keep() == 0) goto shown;
 done:
     mpc_display_close();
+shown:
     if (power >= 0) close(power);
     mpc_surface_clear(surface);
     close(surface);
