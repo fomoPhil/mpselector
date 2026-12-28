@@ -1,4 +1,4 @@
-MP SELECTOR 1.4.0
+MP SELECTOR 1.4.1
 For Akai MPC Sample running firmware 1.4.0.8
 
 Pick what runs by its cover. Turn the dial on your MPC and press it.
@@ -30,7 +30,8 @@ ADD FIRMWARE
    Did your computer unzip it for you? Drag that folder in instead.
    To update a firmware, drop in the new ZIP. Your files in it stay.
    To remove one, delete its folder.
-   For a cover, put a square cover.png or cover.jpg in its folder.
+   For your own cover, put a square PNG or JPG next to the ZIP or folder
+   and give it the same name, like Melodee.png.
 
    A ZIP that could not be added is moved to "firmware/Not added".
    Firmware made only for Akai 1.3 says "Requires Akai firmware 1.3.0.12".

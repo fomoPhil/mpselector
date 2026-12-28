@@ -84,8 +84,6 @@ If a ZIP cannot be added, Cover Flow says why and moves it to `firmware/Not adde
 
 An unzipped folder works too. Drag it into `firmware` as it is. Its name is what the MPC shows, and you can rename it.
 
-For a cover, add a square picture named `cover.png` or `cover.jpg` to the firmware's folder.
-
 ### Tested firmware
 
 Each one opened on an MPC Sample with Akai 1.4.0.8, from its maker’s own download.
@@ -122,6 +120,16 @@ DFOS supports Akai 1.4.0.8 from version 0.2.65. Get the newest one.
 These projects belong to their creators. Apart from MP DOOM, MP Selector does not include them or speak for them.
 
 If ArpeggiGator or MINIMOD asks to run the card script again, press the right button, **No**, to stay in it.
+
+### Covers
+
+Every firmware in the list has a cover. If its maker ships one, you see that one. These are the ones that come with MP Selector.
+
+<img src="docs/covers.png" width="502" alt="The twenty covers that come with MP Selector">
+
+For your own cover, put a square PNG or JPG in the `firmware` folder, next to the ZIP or the firmware's folder. Give it the same name, like `Melodee.png`. You can also name it `cover.png` or `cover.jpg` and put it inside the firmware's folder.
+
+A firmware without a picture shows its first letter.
 
 ### Needs a card of its own
 
@@ -205,7 +213,7 @@ This makes a new `sd-files` folder with the same files as `SD Card Files` in the
 
 | Folder | What is in it |
 | --- | --- |
-| `selector/` | Cover Flow, the launcher scripts and the Akai cover |
+| `selector/` | Cover Flow, the launcher scripts and the covers |
 | `doom/` | Screen and control code shared with [MP DOOM](https://github.com/fomoPhil/mp-doom) |
 | `importer/` | The source of the Add Firmware page, `Add Firmware.html`, with its pictures in `importer/art`. Rebuild it with `node importer/build.mjs`. `node importer/watch.mjs` checks each firmware's newest release against it |
 | `docs/` | README images and the source of the quick guide |

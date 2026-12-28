@@ -86,8 +86,6 @@ static bool find_start_folder(const char *card, const char *id, char *folder)
     return false;
 }
 
-/* A cover is a ready cover.rgb565 or a picture, in the entry's folder or the
- * folder it starts from. */
 static bool load_cover_file(const char *path, bool picture, struct selector_item *item)
 {
     FILE *file = open_regular_file(path);
@@ -104,6 +102,8 @@ static bool load_cover_file(const char *path, bool picture, struct selector_item
     return ok;
 }
 
+/* The user's picture next to the entry's folder comes first, then a cover in that
+ * folder or the one it starts from, then the one MP Selector has for it. */
 static void load_cover(const char *card, struct selector_item *item)
 {
     if (!card || strchr(item->id, '/') || !strcmp(item->id, ".") || !strcmp(item->id, "..")) return;
@@ -113,17 +113,25 @@ static void load_cover(const char *card, struct selector_item *item)
         if (length >= 0 && (size_t)length < sizeof path) load_cover_file(path, false, item);
         return;
     }
-    const char *names[] = {"cover.rgb565", "cover.png", "cover.jpg", "cover.jpeg", "cover.bmp",
+    const char *names[] = {"cover.png", "cover.jpg", "cover.jpeg", "cover.bmp", "cover.rgb565",
                            "sampleboot.png", "sampleboot.jpg", "sampleboot.bmp"};
     char own[PATH_MAX], start[PATH_MAX];
-    int length = snprintf(own, sizeof own, "%s/firmware/%s", card, item->id);
+    int length = snprintf(own, sizeof own, "%s/firmware", card);
+    if (length < 0 || (size_t)length >= sizeof own) return;
+    if (selector_cover_beside(own, item->id, item->name, path, sizeof path) && load_cover_file(path, true, item)) return;
+    length = snprintf(own, sizeof own, "%s/firmware/%s", card, item->id);
     if (length < 0 || (size_t)length >= sizeof own) return;
     const char *folders[] = {own, find_start_folder(card, item->id, start) ? start : own};
     for (size_t f = 0; f < sizeof folders / sizeof folders[0]; ++f)
         for (size_t n = 0; n < sizeof names / sizeof names[0]; ++n) {
             length = snprintf(path, sizeof path, "%s/%s", folders[f], names[n]);
-            if (length >= 0 && (size_t)length < sizeof path && load_cover_file(path, n > 0, item)) return;
+            if (length >= 0 && (size_t)length < sizeof path && load_cover_file(path, strcmp(names[n], "cover.rgb565"), item)) return;
         }
+    const char *built_in = selector_cover_built_in(item->id);
+    if (!built_in) built_in = selector_cover_built_in(item->name);
+    if (!built_in) return;
+    length = snprintf(path, sizeof path, "%s/autorun/covers/%s.rgb565", card, built_in);
+    if (length >= 0 && (size_t)length < sizeof path) load_cover_file(path, false, item);
 }
 
 static const char *caption(const char *id)
