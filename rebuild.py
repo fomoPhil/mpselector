@@ -30,10 +30,11 @@ def rebuild(source, destination, zig):
             raise ValueError('Launcher template has changed: ' + marker)
         launcher = launcher.replace(marker, hashlib.sha256((folder / name).read_bytes()).hexdigest())
     (folder / 'autorun.sh').write_bytes(launcher.encode())
-    cover = source / 'selector/release/akai.rgb565'
-    if cover.stat().st_size != 96 * 96 * 2:
-        raise ValueError('Expected a 96 x 96 RGB565 Akai cover.')
-    shutil.copyfile(cover, folder / 'akai.rgb565')
+    (folder / 'covers').mkdir()
+    for cover in (source / 'selector/release/akai.rgb565', *sorted((source / 'selector/covers').glob('*.rgb565'))):
+        if cover.stat().st_size != 96 * 96 * 2:
+            raise ValueError(f'Expected a 96 x 96 RGB565 cover: {cover.name}')
+        shutil.copyfile(cover, folder / ('' if cover.stem == 'akai' else 'covers') / cover.name)
     shutil.copyfile(source / 'selector/autorun-dev.sh', destination / 'autorun.sh')
     for script in ('autorun.sh', 'autorun/autorun.sh', 'autorun/launch.sh', 'autorun/session.sh'):
         subprocess.run(['sh', '-n', str(destination / script)], check=True)

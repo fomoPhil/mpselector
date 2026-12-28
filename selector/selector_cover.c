@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "selector_cover.h"
 #include "selector_draw.h"
+#include <dirent.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -54,4 +58,72 @@ int selector_cover_from_image(const unsigned char *data, size_t size, unsigned c
     }
     stbi_image_free(rgb);
     return 0;
+}
+
+/* Names are compared by their letters and digits alone, in any case. Bytes of
+ * other scripts count as letters. */
+static unsigned char next_letter(const char **text)
+{
+    for (;; ++*text) {
+        unsigned char c = (unsigned char)**text;
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (!c) return 0;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c >= 128) {
+            ++*text;
+            return c;
+        }
+    }
+}
+
+static bool same_name(const char *a, const char *b)
+{
+    unsigned char c = next_letter(&a);
+    if (!c) return false;
+    while (c && c == next_letter(&b)) c = next_letter(&a);
+    return !c && !next_letter(&b);
+}
+
+/* "MPC 600 S OS" and "MPC-600-S v2" are "mpc600s". "DSBoot" is not "dsb". */
+static bool starts_with(const char *text, const char *key)
+{
+    for (; *key; ++key)
+        if (next_letter(&text) != (unsigned char)*key) return false;
+    return !((*text >= 'a' && *text <= 'z') || (*text >= 'A' && *text <= 'Z'));
+}
+
+const char *selector_cover_built_in(const char *name)
+{
+    static const struct { const char *key, *file; } covers[] = {
+        {"0ddform", "0ddform"}, {"arpeggigator", "arpeggigator"}, {"beattrain", "beattrain"},
+        {"cavestory", "cavestory"}, {"mpccavestory", "cavestory"}, {"dfos", "dfos"}, {"dsb", "dsb"}, {"emupler", "emupler"},
+        {"epicycle", "epicycle"}, {"furnace", "furnace"}, {"mpcfurnace", "furnace"}, {"gen1recomp", "gen1recomp"},
+        {"mpcgen1recomp", "gen1recomp"}, {"hdslave", "hdslaveos"}, {"hdslaveos", "hdslaveos"}, {"melodee", "melodee"},
+        {"minimod", "minimod"}, {"mpc600s", "mpc600s"}, {"mpctracker", "mpctracker"}, {"mpcsampletracker", "mpctracker"},
+        {"rhythmer", "rhythmeros"}, {"rhythmeros", "rhythmeros"}, {"samplos", "samplos"}, {"sampleterm", "sampleterm"},
+        {"sampqol", "sampqol"}, {"sampqolos", "sampqol"}, {"tic80", "tic80"}, {"mpctic80", "tic80"}};
+    for (size_t i = 0; i < sizeof covers / sizeof covers[0]; ++i)
+        if (starts_with(name, covers[i].key)) return covers[i].file;
+    return NULL;
+}
+
+bool selector_cover_beside(const char *folder, const char *id, const char *title, char *path, size_t size)
+{
+    DIR *files = opendir(folder);
+    if (!files) return false;
+    const char *known = selector_cover_built_in(id);
+    int found = 0; /* 2 for the entry's own name, 1 for another name of the same tested firmware. */
+    for (struct dirent *file; found < 2 && (file = readdir(files));) {
+        const char *end = strrchr(file->d_name, '.');
+        if (file->d_name[0] == '.' || !end ||
+            (strcasecmp(end, ".png") && strcasecmp(end, ".jpg") && strcasecmp(end, ".jpeg") && strcasecmp(end, ".bmp"))) continue;
+        char name[256];
+        snprintf(name, sizeof name, "%.*s", (int)(end - file->d_name), file->d_name);
+        const char *other = known ? selector_cover_built_in(name) : NULL;
+        int fits = same_name(name, id) || same_name(name, title) ? 2 : other && !strcmp(other, known);
+        if (fits <= found) continue;
+        int length = snprintf(path, size, "%s/%s", folder, file->d_name);
+        if (length > 0 && (size_t)length < size) found = fits;
+    }
+    closedir(files);
+    return found > 0;
 }

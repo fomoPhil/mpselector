@@ -226,9 +226,18 @@ unpack() {
             ! place "${dir%/}" "$FW/$id" || entry=$id
         done
     fi
-    [ -z "$entry" ] || { message=; rm -f "$zip"; }
+    [ -z "$entry" ] || { message=; name_picture; rm -f "$zip"; }
     rm -rf "$ADDING"
     printf '%s\n' "$entry" "$message" > "$RAM/added"
+}
+
+# A picture next to the ZIP is its cover. It gets the name of the new folder.
+name_picture() {
+    for picture in "$FW"/*.[pP][nN][gG] "$FW"/*.[jJ][pP][gG] "$FW"/*.[jJ][pP][eE][gG] "$FW"/*.[bB][mM][pP]; do
+        [ -f "$picture" ] && [ "$(zip_name "$picture")" = "$name" ] || continue
+        named=$FW/$entry.${picture##*.}
+        [ "$picture" = "$named" ] || mv -f "$picture" "$named"
+    done
 }
 
 # An update moves in file by file, which needs no second copy on the card.
